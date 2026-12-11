@@ -58,13 +58,19 @@ def _mean(frame: pd.DataFrame, column: str) -> float | None:
     return float(frame[column].mean()) if len(frame) else None
 
 
-def _last_close(frame: pd.DataFrame | None) -> tuple[float, pd.Timestamp] | None:
+def _closes(frame: pd.DataFrame | None) -> pd.Series:
     if frame is None or frame.empty:
-        return None
-    closes = frame["Close"].dropna()
-    if closes.empty:
-        return None
-    return float(closes.iloc[-1]), closes.index[-1]
+        return pd.Series(dtype=float)
+    return frame["Close"].dropna()
+
+
+def _entry(closes: pd.Series, day: pd.Timestamp, recorded: float) -> float:
+    """The close on the suggestion day from the current price history.
+
+    Yahoo re-adjusts history after a split, so this stays comparable with today's price. The
+    recorded price is the fallback when the day is outside the downloaded history.
+    """
+    return float(closes.loc[day]) if day in closes.index else recorded
 
 
 def build_report(
@@ -74,27 +80,40 @@ def build_report(
 ) -> PerformanceReport:
     """Mark every suggestion to the latest close and compare with the benchmark.
 
-    Each suggestion is treated as an equal-sized hypothetical purchase at the recorded closing
-    price, held until the latest close. Costs, taxes and dividends are ignored.
+    Each suggestion is treated as an equal-sized hypothetical purchase at the close on the day
+    it was suggested, held until the latest day on which both the stock and the benchmark have
+    a close. Costs and taxes are ignored.
     """
-    bench = _last_close(benchmark)
+    bench_closes = _closes(benchmark)
     rows = []
     unpriced: list[str] = []
     for suggestion in suggestions:
-        latest = _last_close(prices.get(suggestion.ticker))
-        if latest is None or bench is None or suggestion.entry_price <= 0:
+        day = pd.Timestamp(suggestion.date)
+        closes = _closes(prices.get(suggestion.ticker))
+        if closes.empty or bench_closes.empty:
             unpriced.append(suggestion.ticker)
             continue
-        price, price_date = latest
+        # Same end date for both, so the two returns cover the same holding period.
+        price_date = min(closes.index[-1], bench_closes.index[-1])
+        closes = closes[closes.index <= price_date]
+        bench_to_date = bench_closes[bench_closes.index <= price_date]
+        entry_price = _entry(closes, day, suggestion.entry_price)
+        bench_entry = _entry(bench_to_date, day, suggestion.benchmark_entry)
+        if closes.empty or bench_to_date.empty or entry_price <= 0 or bench_entry <= 0:
+            unpriced.append(suggestion.ticker)
+            continue
+        price = float(closes.iloc[-1])
+        bench_price = float(bench_to_date.iloc[-1])
         # Rounded so float noise on an unchanged price is not counted as a gain or loss.
-        stock_return = round(price / suggestion.entry_price - 1, 6) + 0.0
-        bench_return = round(bench[0] / suggestion.benchmark_entry - 1, 6) + 0.0
+        stock_return = round(price / entry_price - 1, 6) + 0.0
+        bench_return = round(bench_price / bench_entry - 1, 6) + 0.0
         rows.append(
             {
+                "as_of": price_date.strftime("%Y-%m-%d"),
                 "date": suggestion.date,
                 "ticker": suggestion.ticker,
-                "days_held": (price_date - pd.Timestamp(suggestion.date)).days,
-                "entry_price": suggestion.entry_price,
+                "days_held": (price_date - day).days,
+                "entry_price": entry_price,
                 "current_price": price,
                 "return": stock_return,
                 "benchmark_return": bench_return,
@@ -102,9 +121,9 @@ def build_report(
             }
         )
     return PerformanceReport(
-        positions=pd.DataFrame(rows, columns=COLUMNS),
+        positions=pd.DataFrame(rows, columns=COLUMNS),  # drops the helper "as_of" key
         unpriced=sorted(set(unpriced)),
-        as_of=bench[1].strftime("%Y-%m-%d") if bench else None,
+        as_of=max(row["as_of"] for row in rows) if rows else None,
     )
 
 
@@ -139,7 +158,7 @@ def format_report(report: PerformanceReport) -> str:
             "",
             "How to read this: each suggestion is a pretend equal-sized purchase at the close on "
             "the day it was suggested, held until now. 'Excess' is its return minus what the "
-            "Nifty 50 did over the same days. Brokerage, taxes and dividends are ignored. A few "
+            "Nifty 50 did over the same days. Brokerage and taxes are ignored. A few "
             "weeks of data proves nothing; look for a consistent edge over many months.",
         ]
     if report.unpriced:

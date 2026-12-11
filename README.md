@@ -133,7 +133,7 @@ equal-sized purchase held until today and shows:
 - the average return versus the average Nifty 50 return,
 - the share of ideas in profit and the share that beat the Nifty 50.
 
-Brokerage, taxes and dividends are ignored. Give it several months before drawing conclusions.
+Brokerage and taxes are ignored. Give it several months before drawing conclusions.
 
 ## Project layout
 

@@ -70,3 +70,26 @@ def test_format_report_when_empty():
     text = format_report(build_report([], {}, None))
     assert "No suggestions" in text
     assert DISCLAIMER in text
+
+
+def test_report_is_not_distorted_by_a_stock_split():
+    # Recorded at 1000 before a 1:10 split; Yahoo's history is now split-adjusted to 100.
+    split = suggestion("SPLIT.NS", "2025-01-30", entry=1000.0, bench=20000.0)
+    report = build_report(
+        [split], {"SPLIT.NS": make_prices([100, 110])}, make_prices([20000, 20000])
+    )
+    (row,) = report.positions.to_dict("records")
+    assert row["entry_price"] == pytest.approx(100.0)
+    assert row["return"] == pytest.approx(0.10)
+
+
+def test_report_uses_a_common_end_date_for_stock_and_benchmark():
+    # The benchmark history stops a day earlier than the stock's.
+    stock = make_prices([100, 110, 150])  # 29, 30, 31 Jan
+    benchmark = make_prices([20000, 22000], end="2025-01-30")
+    report = build_report([suggestion("A.NS", "2025-01-10")], {"A.NS": stock}, benchmark)
+    (row,) = report.positions.to_dict("records")
+    assert report.as_of == "2025-01-30"
+    assert row["current_price"] == pytest.approx(110.0)
+    assert row["return"] == pytest.approx(0.10)
+    assert row["benchmark_return"] == pytest.approx(0.10)
