@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import smtplib
+import ssl
 from email.message import EmailMessage
 
 from tradingtips.config import Settings
@@ -46,7 +47,7 @@ class EmailNotifier(Notifier):
         message.set_content(body)
         try:
             with smtplib.SMTP(self.host, self.port, timeout=30) as smtp:
-                smtp.starttls()
+                smtp.starttls(context=ssl.create_default_context())
                 smtp.login(self.user, self.password)
                 smtp.send_message(message)
         except (smtplib.SMTPException, OSError) as exc:

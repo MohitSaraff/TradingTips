@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import ssl
+
 import pytest
 
 from tradingtips.config import Settings
@@ -81,8 +83,8 @@ def test_email_sends_message_with_disclaimer(monkeypatch):
         def __exit__(self, *exc):
             return False
 
-        def starttls(self):
-            pass
+        def starttls(self, context=None):
+            sent.append(("tls_verified", context.verify_mode == ssl.CERT_REQUIRED))
 
         def login(self, user, password):
             sent.append(("login", user))
@@ -100,7 +102,7 @@ def test_email_sends_message_with_disclaimer(monkeypatch):
     get_notifiers(settings)[0].send("Daily digest", "body")
 
     message = sent[-1][1]
-    assert sent[0] == ("login", "me@x.com")
+    assert sent[:2] == [("tls_verified", True), ("login", "me@x.com")]
     assert message["To"] == "a@x.com, b@x.com"
     assert message["From"] == "me@x.com"
     assert DISCLAIMER in message.get_content()
