@@ -67,4 +67,4 @@ def run_screens(
         (c for c in candidates.values() if len(c.hits) >= min_screens_passed),
         key=lambda c: (-len(c.hits), -c.score, c.ticker),
     )
-    return ranked[:top_n] if top_n else ranked
+    return ranked if top_n is None else ranked[: max(int(top_n), 0)]

@@ -86,3 +86,8 @@ def test_run_screens_ranks_by_screens_passed(uptrend, crash):
 
     assert [c.ticker for c in run_screens(universe, screeners, min_screens_passed=2)] == ["BEST.NS"]
     assert len(run_screens(universe, screeners, top_n=1)) == 1
+
+
+def test_top_n_zero_returns_nothing(uptrend):
+    universe = {"UP.NS": make_stock("UP.NS", uptrend)}
+    assert run_screens(universe, build_screeners([{"name": "above_sma"}]), top_n=0) == []
