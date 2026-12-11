@@ -1,0 +1,116 @@
+"""The daily pipeline: fetch data -> screen -> digest -> ledger -> notify."""
+
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass
+from datetime import date
+from typing import Any
+
+import pandas as pd
+
+from tradingtips.agent import LLMClient, build_digest
+from tradingtips.data import BENCHMARK_TICKER, MarketData, resolve_universe
+from tradingtips.ledger import Ledger, Suggestion, build_report, format_report
+from tradingtips.notify import Notifier
+from tradingtips.screeners import Candidate, build_screeners, run_screens
+
+log = logging.getLogger(__name__)
+
+
+@dataclass
+class PipelineResult:
+    candidates: list[Candidate]
+    digest: str
+    recorded: list[Suggestion]
+    delivered_to: list[str]
+
+
+def find_candidates(
+    market: MarketData, config: dict[str, Any], refresh: bool = False
+) -> list[Candidate]:
+    tickers = resolve_universe(config.get("universe", "nifty50"), config.get("tickers"))
+    universe = market.load_universe(tickers, refresh=refresh)
+    if not universe:
+        raise RuntimeError("No market data could be fetched; check your internet connection.")
+    log.info("Loaded data for %d of %d tickers", len(universe), len(tickers))
+    candidates = run_screens(
+        universe,
+        build_screeners(config.get("screeners", [])),
+        min_screens_passed=int(config.get("min_screens_passed", 1)),
+        top_n=config.get("top_n"),
+    )
+    for candidate in candidates:
+        candidate.news = market.get_news(candidate.ticker, refresh=refresh)
+    return candidates
+
+
+def _close_on(frame: pd.DataFrame | None, day: str | None) -> float | None:
+    """The close on ``day``, or the most recent close before it."""
+    if frame is None or frame.empty or day is None:
+        return None
+    closes = frame["Close"].dropna()
+    closes = closes[closes.index <= pd.Timestamp(day)]
+    return float(closes.iloc[-1]) if not closes.empty else None
+
+
+def to_suggestions(candidates: list[Candidate], benchmark: pd.DataFrame | None) -> list[Suggestion]:
+    suggestions = []
+    for candidate in candidates:
+        benchmark_entry = _close_on(benchmark, candidate.price_date)
+        if candidate.price is None or candidate.price_date is None or benchmark_entry is None:
+            log.warning("Cannot record %s in the ledger: missing price data", candidate.ticker)
+            continue
+        suggestions.append(
+            Suggestion(
+                date=candidate.price_date,
+                ticker=candidate.ticker,
+                entry_price=round(candidate.price, 4),
+                benchmark_entry=round(benchmark_entry, 4),
+                screens=";".join(candidate.screens),
+                reasons=" | ".join(candidate.reasons),
+            )
+        )
+    return suggestions
+
+
+def run_daily(
+    market: MarketData,
+    config: dict[str, Any],
+    ledger: Ledger,
+    llm: LLMClient | None,
+    notifiers: list[Notifier],
+    dry_run: bool = False,
+    refresh: bool = False,
+    today: date | None = None,
+) -> PipelineResult:
+    """Run the whole pipeline. With ``dry_run`` nothing is sent and the ledger is not touched."""
+    today = today or date.today()
+    candidates = find_candidates(market, config, refresh=refresh)
+    log.info("%d candidate(s) passed the screens", len(candidates))
+    digest = build_digest(candidates, llm, today)
+
+    recorded: list[Suggestion] = []
+    delivered: list[str] = []
+    if dry_run:
+        return PipelineResult(candidates, digest, recorded, delivered)
+
+    benchmark = market.get_prices([BENCHMARK_TICKER], refresh=refresh).get(BENCHMARK_TICKER)
+    recorded = ledger.record(
+        to_suggestions(candidates, benchmark),
+        cooldown_days=int(config.get("ledger_cooldown_days", 30)),
+    )
+    log.info("Recorded %d new suggestion(s) in %s", len(recorded), ledger.path)
+
+    subject = f"TradingTips digest - {today:%d %b %Y} (not financial advice)"
+    for notifier in notifiers:
+        notifier.send(subject, digest)
+        delivered.append(notifier.name)
+    return PipelineResult(candidates, digest, recorded, delivered)
+
+
+def run_report(market: MarketData, ledger: Ledger, refresh: bool = False) -> str:
+    suggestions = ledger.read()
+    tickers = list(dict.fromkeys(s.ticker for s in suggestions))
+    prices = market.get_prices([*tickers, BENCHMARK_TICKER], refresh=refresh) if tickers else {}
+    return format_report(build_report(suggestions, prices, prices.get(BENCHMARK_TICKER)))

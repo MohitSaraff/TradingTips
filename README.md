@@ -1,1 +1,177 @@
 # TradingTips
+
+An AI stock **research assistant** for beginner investors in the Indian stock market (NSE).
+Every weekday after the market closes it:
+
+1. downloads prices and fundamentals for the Nifty 50,
+2. runs a set of configurable screens,
+3. asks an LLM to explain the shortlisted companies in plain language, with risks and a
+   beginner "concept of the day",
+4. sends the digest to you on Telegram (or email), and
+5. records every idea in a paper-trading ledger so you can check whether the signals actually
+   beat the Nifty 50 **before** risking real money.
+
+> ⚠️ **NOT FINANCIAL ADVICE.** This is an educational tool. Its output is a list of ideas to
+> research, not recommendations to buy or sell. Screens can be wrong, data can be stale or
+> inaccurate, and you can lose money in the stock market. It does **not** connect to any broker
+> and cannot place orders. The same disclaimer is hard-coded into every digest and report.
+
+## Quick start
+
+Requires Python 3.10+.
+
+```bash
+git clone https://github.com/MohitSaraff/TradingTips.git
+cd TradingTips
+python -m venv .venv && source .venv/bin/activate
+pip install -e ".[anthropic,dev]"     # or ".[openai,dev]"
+
+cp .env.example .env                  # then fill in your keys (see below)
+
+tradingtips run --dry-run             # prints the digest; sends nothing, records nothing
+```
+
+A dry run works with no API keys at all: without an LLM key it prints a simpler template digest
+built directly from the screen results.
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `tradingtips run --dry-run` | Fetch data, screen and print the digest. Nothing is sent or recorded. |
+| `tradingtips run` | Full pipeline: send the digest and record the ideas in the ledger. |
+| `tradingtips run --no-llm` | Use the offline template digest instead of calling an LLM. |
+| `tradingtips run --refresh` | Ignore the local cache and re-download market data. |
+| `tradingtips report` | Paper-trading performance of every past idea versus the Nifty 50. |
+| `tradingtips report --send` | Also send that report to your channels. |
+
+## Configuration
+
+### API keys (`.env`)
+
+| Variable | Purpose |
+| --- | --- |
+| `LLM_PROVIDER` | `anthropic` (default), `openai`, or `none` for the offline template digest |
+| `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` | Key for the chosen provider |
+| `ANTHROPIC_MODEL` / `OPENAI_MODEL` | Optional model override |
+| `NOTIFY_CHANNELS` | Comma-separated: `telegram`, `email`, `console` |
+| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | Telegram delivery |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `EMAIL_FROM`, `EMAIL_TO` | Email delivery |
+
+**Telegram setup**
+
+1. In Telegram, message [@BotFather](https://t.me/BotFather), send `/newbot` and copy the token
+   into `TELEGRAM_BOT_TOKEN`.
+2. Send any message to your new bot.
+3. Open `https://api.telegram.org/bot<YOUR_TOKEN>/getUpdates` in a browser and copy
+   `message.chat.id` into `TELEGRAM_CHAT_ID`.
+
+**Email setup (Gmail):** create an [App Password](https://myaccount.google.com/apppasswords),
+use it as `SMTP_PASSWORD`, and set `NOTIFY_CHANNELS=email`.
+
+### Screens (`config/screeners.json`)
+
+```json
+{
+  "universe": "nifty50",
+  "tickers": [],
+  "top_n": 5,
+  "min_screens_passed": 2,
+  "screeners": [
+    {"name": "rsi_oversold", "params": {"threshold": 30, "window": 14}},
+    {"name": "above_sma", "params": {"window": 200}},
+    {"name": "pe_below_sector_median", "params": {}},
+    {"name": "positive_revenue_growth", "params": {}},
+    {"name": "low_debt", "params": {"max_debt_to_equity": 100}}
+  ]
+}
+```
+
+| Screener | Passes when | Parameters |
+| --- | --- | --- |
+| `rsi_oversold` | RSI is below the threshold (recently sold off hard) | `threshold`, `window` |
+| `above_sma` | Price is above its N-day simple moving average (long-term uptrend) | `window` |
+| `pe_below_sector_median` | P/E is below the median of same-sector stocks in the universe | `min_peers` |
+| `positive_revenue_growth` | Year-over-year revenue growth is above the minimum | `min_growth` |
+| `low_debt` | Debt-to-equity (in %, as Yahoo reports it) is below the ceiling | `max_debt_to_equity` |
+
+- `universe`: `nifty50`, or `custom` to use only the symbols in `tickers`. With `nifty50`, any
+  `tickers` are added on top. Use plain NSE symbols (`"INFY"`); `.NS` is added for you.
+- `min_screens_passed`: how many screens a stock must pass to be shortlisted.
+- `top_n`: maximum ideas per day, ranked by screens passed and then signal strength.
+- `ledger_cooldown_days` (default 30): a stock already in the ledger is not recorded again
+  within this many days, so one long-running signal is not counted as many paper trades.
+
+The built-in Nifty 50 list is in `src/tradingtips/data/universe.py`. The index is rebalanced
+twice a year, so review it occasionally.
+
+## Scheduling with GitHub Actions
+
+`.github/workflows/daily-digest.yml` runs the pipeline Monday to Friday at 16:15 IST
+(NSE closes at 15:30 IST) and commits the updated `ledger/suggestions.csv` back to the repo.
+
+1. In the repo go to **Settings → Secrets and variables → Actions**.
+2. Add **secrets**: `ANTHROPIC_API_KEY` (or `OPENAI_API_KEY`), `TELEGRAM_BOT_TOKEN`,
+   `TELEGRAM_CHAT_ID` (and `SMTP_USER` / `SMTP_PASSWORD` for email).
+3. Optionally add **variables**: `LLM_PROVIDER`, `NOTIFY_CHANNELS`, `ANTHROPIC_MODEL`,
+   `OPENAI_MODEL`, `SMTP_HOST`, `SMTP_PORT`, `EMAIL_FROM`, `EMAIL_TO`.
+4. Under **Settings → Actions → General → Workflow permissions**, allow "Read and write
+   permissions" so the workflow can commit the ledger.
+5. Test it from the **Actions** tab with **Run workflow** (tick "Dry run" for a safe first try).
+
+The schedule does not know about NSE holidays; on a holiday the run simply repeats the previous
+close, and the ledger cooldown prevents duplicate entries. GitHub may start scheduled runs a few
+minutes late.
+
+## Paper-trading ledger
+
+Each real run appends the day's ideas to `ledger/suggestions.csv` with the date, closing price
+and the Nifty 50 close on the same day. `tradingtips report` then treats every idea as a pretend
+equal-sized purchase held until today and shows:
+
+- the return of each idea, the Nifty 50 return over the same days, and the difference,
+- the average return versus the average Nifty 50 return,
+- the share of ideas in profit and the share that beat the Nifty 50.
+
+Brokerage, taxes and dividends are ignored. Give it several months before drawing conclusions.
+
+## Project layout
+
+```
+src/tradingtips/
+  data/        prices, fundamentals and news from Yahoo Finance; SQLite cache (.cache/)
+  screeners/   screener interface, built-in screens and the ranking engine
+  agent/       LLM clients, prompts, offline digest and the "concept of the day" curriculum
+  notify/      pluggable delivery channels: telegram, email, console
+  ledger/      CSV paper-trading ledger and the benchmark report
+  pipeline.py  wires the steps together
+  cli.py       the `tradingtips` command
+config/screeners.json            screen configuration
+.github/workflows/               daily schedule and tests
+tests/                           pytest suite (no network access needed)
+```
+
+### Extending
+
+- **New screener:** subclass `Screener` in `src/tradingtips/screeners/`, set `name`, implement
+  `evaluate()` and decorate it with `@register`. Then add it to `config/screeners.json`.
+- **New delivery channel:** subclass `Notifier` in `src/tradingtips/notify/`, decorate it with
+  `@register`, import it in `notify/__init__.py` and add its name to `NOTIFY_CHANNELS`.
+
+## Development
+
+```bash
+pip install -e ".[dev]"
+pytest
+ruff check src tests
+```
+
+## Limitations
+
+- Data comes from Yahoo Finance via `yfinance`, an unofficial source that can be delayed,
+  incomplete or wrong, and may rate-limit requests.
+- Fundamentals are the latest snapshot only; the screens do not look at history or quality of
+  earnings.
+- LLM text can contain mistakes. The prompt forbids buy/sell calls and invented numbers, but
+  always check facts against the company's own filings.
+- No broker integration, no order placement, no portfolio tracking of real money - by design.
