@@ -46,11 +46,11 @@ def find_candidates(
 
 
 def _close_on(frame: pd.DataFrame | None, day: str | None) -> float | None:
-    """The close on ``day``, or the most recent close before it."""
+    """The close on exactly ``day``, so a stock and the benchmark always start on the same date."""
     if frame is None or frame.empty or day is None:
         return None
     closes = frame["Close"].dropna()
-    closes = closes[closes.index <= pd.Timestamp(day)]
+    closes = closes[closes.index == pd.Timestamp(day)]
     return float(closes.iloc[-1]) if not closes.empty else None
 
 
@@ -59,7 +59,10 @@ def to_suggestions(candidates: list[Candidate], benchmark: pd.DataFrame | None) 
     for candidate in candidates:
         benchmark_entry = _close_on(benchmark, candidate.price_date)
         if candidate.price is None or candidate.price_date is None or benchmark_entry is None:
-            log.warning("Cannot record %s in the ledger: missing price data", candidate.ticker)
+            log.warning(
+                "Cannot record %s in the ledger: no stock and Nifty 50 close for the same day",
+                candidate.ticker,
+            )
             continue
         suggestions.append(
             Suggestion(

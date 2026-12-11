@@ -146,3 +146,20 @@ def test_no_broker_or_order_placement_code():
     for path in Path(tradingtips.__file__).parent.rglob("*.py"):
         source = path.read_text(encoding="utf-8").lower()
         assert not any(word in source for word in banned), path
+
+
+def test_missing_explicit_config_is_an_error(tmp_path, monkeypatch):
+    with pytest.raises(ValueError, match="not found"):
+        load_screener_config(tmp_path / "missing.json", required=True)
+    monkeypatch.chdir(tmp_path)
+    assert cli.main(["run", "--dry-run", "--config", str(tmp_path / "missing.json")]) == 1
+
+
+def test_ledger_skips_candidate_when_benchmark_has_no_close_that_day(uptrend):
+    from tradingtips.pipeline import to_suggestions
+    from tradingtips.screeners import Candidate
+
+    candidate = Candidate("A.NS", 200.0, "2025-01-31")
+    lagging = make_prices(uptrend, end="2025-01-30")
+    assert to_suggestions([candidate], lagging) == []
+    assert len(to_suggestions([candidate], make_prices(uptrend))) == 1

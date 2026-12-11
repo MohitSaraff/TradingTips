@@ -85,9 +85,14 @@ class Settings:
         )
 
 
-def load_screener_config(path: str | Path | None) -> dict[str, Any]:
-    """Read the screener config, falling back to the built-in defaults for missing keys."""
+def load_screener_config(path: str | Path | None, required: bool = False) -> dict[str, Any]:
+    """Read the screener config, falling back to the built-in defaults for missing keys.
+
+    With ``required`` a missing file is an error instead of a silent fallback to the defaults.
+    """
     config = dict(DEFAULT_SCREENER_CONFIG)
+    if required and not (path and Path(path).is_file()):
+        raise ValueError(f"Screener config file not found: {path}")
     if path and Path(path).is_file():
         config.update(json.loads(Path(path).read_text(encoding="utf-8")))
     return config

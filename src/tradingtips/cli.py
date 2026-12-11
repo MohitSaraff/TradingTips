@@ -75,7 +75,9 @@ def main(argv: list[str] | None = None) -> int:
             notifiers = [] if args.dry_run else get_notifiers(settings)
             result = run_daily(
                 market,
-                load_screener_config(args.config or settings.config_path),
+                load_screener_config(
+                    args.config or settings.config_path, required=bool(args.config)
+                ),
                 ledger,
                 llm,
                 notifiers,
