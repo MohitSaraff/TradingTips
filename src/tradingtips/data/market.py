@@ -72,8 +72,9 @@ class MarketData:
         """Return daily OHLCV (split/dividend adjusted) per ticker. Failed tickers are omitted."""
         result: dict[str, pd.DataFrame] = {}
         missing: list[str] = []
+        max_age = price_cache_max_age()
         for ticker in tickers:
-            cached = None if refresh else self.cache.load_prices(ticker, PRICE_TTL)
+            cached = None if refresh else self.cache.load_prices(ticker, max_age)
             if cached is None:
                 missing.append(ticker)
             else:
@@ -184,6 +185,15 @@ def split_download(raw: pd.DataFrame, tickers: list[str]) -> dict[str, pd.DataFr
         frame.index = pd.to_datetime(frame.index).tz_localize(None)
         frames[ticker] = frame
     return frames
+
+
+def price_cache_max_age(now: datetime | None = None) -> float:
+    """Cache lifetime for prices; anything fetched before today's bar was final expires then."""
+    now = (now or datetime.now(IST)).astimezone(IST)
+    final_at = datetime.combine(now.date(), DAILY_BAR_FINAL_AT, IST)
+    if now < final_at:
+        return PRICE_TTL
+    return min(PRICE_TTL, (now - final_at).total_seconds())
 
 
 def drop_unfinished_bar(frame: pd.DataFrame, now: datetime | None = None) -> pd.DataFrame:

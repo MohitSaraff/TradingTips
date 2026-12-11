@@ -95,3 +95,14 @@ def test_unfinished_daily_bar_is_dropped_until_after_the_close():
     assert len(drop_unfinished_bar(prices, during_session)) == 2
     assert len(drop_unfinished_bar(prices, after_close)) == 3
     assert len(drop_unfinished_bar(prices, datetime(2025, 2, 3, 10, 0, tzinfo=IST))) == 3
+
+
+def test_prices_cached_before_the_close_expire_once_the_daily_bar_is_final():
+    from datetime import datetime
+
+    from tradingtips.data.market import IST, PRICE_TTL, price_cache_max_age
+
+    assert price_cache_max_age(datetime(2025, 1, 31, 14, 0, tzinfo=IST)) == PRICE_TTL
+    # At 16:15 a cache written at 14:00 (2h15m old) is older than the 30 minutes allowed.
+    assert price_cache_max_age(datetime(2025, 1, 31, 16, 15, tzinfo=IST)) == 30 * 60
+    assert price_cache_max_age(datetime(2025, 1, 31, 23, 0, tzinfo=IST)) == PRICE_TTL
