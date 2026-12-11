@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, field
+from datetime import datetime, time, timedelta, timezone
 from typing import Any
 
 import pandas as pd
@@ -17,6 +18,10 @@ BENCHMARK_TICKER = "^NSEI"  # Nifty 50 index
 PRICE_TTL = 6 * 3600
 FUNDAMENTALS_TTL = 24 * 3600
 NEWS_TTL = 3 * 3600
+
+IST = timezone(timedelta(hours=5, minutes=30))
+# NSE closes at 15:30 IST; before this time today's daily bar is still an intraday quote.
+DAILY_BAR_FINAL_AT = time(15, 45)
 
 # yfinance ``info`` key -> our field name
 FUNDAMENTAL_FIELDS = {
@@ -109,7 +114,7 @@ class MarketData:
         except Exception as exc:  # network errors, Yahoo rate limits
             log.warning("Price download failed for %s: %s", tickers, exc)
             return {}
-        return split_download(raw, tickers)
+        return {t: drop_unfinished_bar(f) for t, f in split_download(raw, tickers).items()}
 
     # --- fundamentals ---------------------------------------------------------------------
 
@@ -179,6 +184,14 @@ def split_download(raw: pd.DataFrame, tickers: list[str]) -> dict[str, pd.DataFr
         frame.index = pd.to_datetime(frame.index).tz_localize(None)
         frames[ticker] = frame
     return frames
+
+
+def drop_unfinished_bar(frame: pd.DataFrame, now: datetime | None = None) -> pd.DataFrame:
+    """Drop today's bar while the market may still be open, so only real closes are used."""
+    now = (now or datetime.now(IST)).astimezone(IST)
+    if now.time() >= DAILY_BAR_FINAL_AT:
+        return frame
+    return frame[frame.index < pd.Timestamp(now.date())]
 
 
 def normalise_fundamentals(info: dict[str, Any]) -> dict[str, Any]:

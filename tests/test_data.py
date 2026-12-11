@@ -82,3 +82,16 @@ def test_market_data_uses_cache_and_skips_failed_tickers(monkeypatch):
     calls.clear()
     market.get_prices(["A.NS"])
     assert calls == []  # served from cache
+
+
+def test_unfinished_daily_bar_is_dropped_until_after_the_close():
+    from datetime import datetime
+
+    from tradingtips.data.market import IST, drop_unfinished_bar
+
+    prices = make_prices([1, 2, 3], end="2025-01-31")
+    during_session = datetime(2025, 1, 31, 14, 0, tzinfo=IST)
+    after_close = datetime(2025, 1, 31, 16, 15, tzinfo=IST)
+    assert len(drop_unfinished_bar(prices, during_session)) == 2
+    assert len(drop_unfinished_bar(prices, after_close)) == 3
+    assert len(drop_unfinished_bar(prices, datetime(2025, 2, 3, 10, 0, tzinfo=IST))) == 3
