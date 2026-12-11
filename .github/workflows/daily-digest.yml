@@ -58,7 +58,8 @@ jobs:
           fi
 
       - name: Commit ledger
-        if: ${{ inputs.dry_run != true }}
+        # Runs even if delivery failed: the ideas are already in the ledger file.
+        if: ${{ !cancelled() && inputs.dry_run != true }}
         run: |
           git add ledger/suggestions.csv 2>/dev/null || exit 0
           if git diff --cached --quiet; then
@@ -68,4 +69,9 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -m "Record paper-trading suggestions for $(TZ=Asia/Kolkata date +%F)"
-          git push
+          # Retry on top of the latest branch in case something was merged during the run.
+          for attempt in 1 2 3; do
+            git pull --rebase origin "$GITHUB_REF_NAME" && git push origin "HEAD:$GITHUB_REF_NAME" && exit 0
+            sleep 5
+          done
+          exit 1
