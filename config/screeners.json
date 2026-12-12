@@ -1,0 +1,13 @@
+{
+  "universe": "nifty50",
+  "tickers": [],
+  "top_n": 5,
+  "min_screens_passed": 2,
+  "screeners": [
+    {"name": "rsi_oversold", "params": {"threshold": 30, "window": 14}},
+    {"name": "above_sma", "params": {"window": 200}},
+    {"name": "pe_below_sector_median", "params": {}},
+    {"name": "positive_revenue_growth", "params": {}},
+    {"name": "low_debt", "params": {"max_debt_to_equity": 100}}
+  ]
+}

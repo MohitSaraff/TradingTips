@@ -1,0 +1,79 @@
+name: Daily digest
+
+# The daily run is done by a scheduled Devin session, which writes the digest itself (see README).
+# To run it here instead with your own Anthropic/OpenAI key, uncomment the schedule below.
+on:
+  # schedule:
+  #   # 10:45 UTC = 16:15 IST, Monday-Friday (NSE closes at 15:30 IST)
+  #   - cron: "45 10 * * 1-5"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Dry run (print the digest; send nothing, record nothing)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write # to commit the paper-trading ledger back to the repo
+
+concurrency:
+  group: daily-digest
+  cancel-in-progress: false
+
+jobs:
+  digest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install
+        run: pip install -e ".[anthropic,openai]"
+
+      - name: Run pipeline
+        env:
+          LLM_PROVIDER: ${{ vars.LLM_PROVIDER || 'anthropic' }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          ANTHROPIC_MODEL: ${{ vars.ANTHROPIC_MODEL }}
+          OPENAI_MODEL: ${{ vars.OPENAI_MODEL }}
+          NOTIFY_CHANNELS: ${{ vars.NOTIFY_CHANNELS || 'telegram' }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          SMTP_HOST: ${{ vars.SMTP_HOST }}
+          SMTP_PORT: ${{ vars.SMTP_PORT }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          EMAIL_FROM: ${{ vars.EMAIL_FROM }}
+          EMAIL_TO: ${{ vars.EMAIL_TO }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          if [ "$DRY_RUN" = "true" ]; then
+            tradingtips run --dry-run
+          else
+            tradingtips run
+          fi
+
+      - name: Commit ledger
+        # Runs even if delivery failed: the ideas are already in the ledger file.
+        if: ${{ !cancelled() && inputs.dry_run != true }}
+        run: |
+          git add ledger/suggestions.csv 2>/dev/null || exit 0
+          if git diff --cached --quiet; then
+            echo "No new suggestions to record."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Record paper-trading suggestions for $(TZ=Asia/Kolkata date +%F)"
+          # Retry on top of the latest branch in case something was merged during the run.
+          for attempt in 1 2 3; do
+            git pull --rebase origin "$GITHUB_REF_NAME" && git push origin "HEAD:$GITHUB_REF_NAME" && exit 0
+            sleep 5
+          done
+          exit 1
