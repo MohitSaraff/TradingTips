@@ -46,6 +46,7 @@ built directly from the screen results.
 | `tradingtips run --refresh` | Ignore the local cache and re-download market data. |
 | `tradingtips report` | Paper-trading performance of every past idea versus the Nifty 50. |
 | `tradingtips report --send` | Also send that report to your channels. |
+| `tradingtips backtest --months 3` | Replay the screens over past months and compare the picks 5, 10 and 20 trading days later with the Nifty 50 and the average stock. Past fundamentals are not available, so those screens use today's values. Add `--csv FILE` to save every pick. |
 
 ## Configuration
 

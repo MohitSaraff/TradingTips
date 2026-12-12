@@ -11,8 +11,9 @@ from pathlib import Path
 
 from tradingtips.agent import LLMError, build_prompt, get_llm_client
 from tradingtips.agent.digest import SYSTEM_PROMPT
+from tradingtips.backtest import format_backtest, run_backtest
 from tradingtips.config import Settings, load_dotenv, load_screener_config
-from tradingtips.data import Cache, MarketData
+from tradingtips.data import BENCHMARK_TICKER, Cache, MarketData, resolve_universe
 from tradingtips.disclaimer import DISCLAIMER
 from tradingtips.ledger import Ledger
 from tradingtips.notify import NotifyError, get_notifiers
@@ -53,6 +54,14 @@ def build_parser() -> argparse.ArgumentParser:
     report = commands.add_parser("report", help="paper-trading performance vs the Nifty 50")
     report.add_argument("--send", action="store_true", help="also send the report to your channels")
     report.add_argument("--refresh", action="store_true", help="ignore cached market data")
+
+    backtest = commands.add_parser(
+        "backtest", help="replay the screens over past months to see how the picks did"
+    )
+    backtest.add_argument("--months", type=int, default=3, help="how far back to replay")
+    backtest.add_argument("--config", help="path to the screener config JSON")
+    backtest.add_argument("--csv", help="also save every replayed pick to this CSV file")
+    backtest.add_argument("--refresh", action="store_true", help="ignore cached market data")
     return parser
 
 
@@ -129,6 +138,19 @@ def main(argv: list[str] | None = None) -> int:
             )
             candidates = find_candidates(market, config, refresh=args.refresh)
             print(f"{SYSTEM_PROMPT}\n{build_prompt(candidates, date.today())}")
+        elif args.command == "backtest":
+            config = load_screener_config(
+                args.config or settings.config_path, required=bool(args.config)
+            )
+            tickers = resolve_universe(config.get("universe", "nifty50"), config.get("tickers"))
+            universe = market.load_universe(tickers, refresh=args.refresh)
+            benchmark = market.get_prices([BENCHMARK_TICKER], refresh=args.refresh)
+            result = run_backtest(
+                universe, benchmark.get(BENCHMARK_TICKER), config, months=args.months
+            )
+            if args.csv:
+                result.picks.to_csv(args.csv, index=False)
+            print(format_backtest(result))
         else:
             text = run_report(market, ledger, refresh=args.refresh)
             print(text)
