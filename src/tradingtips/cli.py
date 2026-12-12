@@ -163,10 +163,10 @@ def _backtest(market: MarketData, tickers: list[str], config: dict, args: argpar
     return load(True)
 
 
-def _too_short(prices: dict, months: int) -> bool:
-    """True when most price histories lack the run-up the swing replay needs before its start."""
+def _short_histories(prices: dict, months: int) -> list[str]:
+    """Tickers whose prices lack the run-up the swing replay needs before its start."""
     rows = months * 21 + SWING_MIN_HISTORY
-    return sum(len(frame) < rows for frame in prices.values()) > len(prices) / 2
+    return [ticker for ticker, frame in prices.items() if len(frame) < rows]
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -235,10 +235,11 @@ def main(argv: list[str] | None = None) -> int:
                 history = MarketData(cache, BACKTEST_PRICE_PERIOD)
                 tickers = [*swing_tickers(swing), BENCHMARK_TICKER]
                 prices = history.get_prices(tickers, refresh=args.refresh)
-                if not args.refresh and _too_short(prices, args.months):
+                short = [] if args.refresh else _short_histories(prices, args.months)
+                if short:
                     # The cache may hold the shorter history the daily run downloads.
-                    log.info("Cached prices do not go back far enough; downloading more.")
-                    prices = history.get_prices(tickers, refresh=True)
+                    log.info("Downloading a longer price history for %d stock(s).", len(short))
+                    prices.update(history.get_prices(short, refresh=True))
                 result = run_swing_backtest(
                     prices, prices.pop(BENCHMARK_TICKER, None), swing, months=args.months
                 )
