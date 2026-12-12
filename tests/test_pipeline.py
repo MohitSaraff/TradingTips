@@ -163,3 +163,29 @@ def test_ledger_skips_candidate_when_benchmark_has_no_close_that_day(uptrend):
     lagging = make_prices(uptrend, end="2025-01-30")
     assert to_suggestions([candidate], lagging) == []
     assert len(to_suggestions([candidate], make_prices(uptrend))) == 1
+
+
+def test_cli_brief_then_run_with_a_written_digest(market, tmp_path, monkeypatch, capsys):
+    config = tmp_path / "screeners.json"
+    config.write_text(__import__("json").dumps(CONFIG))
+    for name in ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "LLM_PROVIDER"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("NOTIFY_CHANNELS", "console")
+    monkeypatch.setenv("TRADINGTIPS_LEDGER", str(tmp_path / "ledger.csv"))
+    monkeypatch.setenv("TRADINGTIPS_CACHE_DB", str(tmp_path / "cache.sqlite"))
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(cli, "MarketData", lambda cache: market)
+
+    assert cli.main(["brief", "--config", str(config)]) == 0
+    brief = capsys.readouterr().out
+    assert "GOOD.NS" in brief and "CONCEPT OF THE DAY" in brief
+    assert not (tmp_path / "ledger.csv").exists()
+
+    digest = tmp_path / "digest.txt"
+    digest.write_text("GOOD.NS explained by an external writer.")
+    assert cli.main(["run", "--config", str(config), "--digest-file", str(digest)]) == 0
+    out = capsys.readouterr().out
+    assert DISCLAIMER in out and "explained by an external writer" in out
+    assert (tmp_path / "ledger.csv").exists()
+
+    assert cli.main(["run", "--config", str(config), "--digest-file", str(tmp_path / "no")]) == 1

@@ -1,9 +1,11 @@
 name: Daily digest
 
+# The daily run is done by a scheduled Devin session, which writes the digest itself (see README).
+# To run it here instead with your own Anthropic/OpenAI key, uncomment the schedule below.
 on:
-  schedule:
-    # 10:45 UTC = 16:15 IST, Monday-Friday (NSE closes at 15:30 IST)
-    - cron: "45 10 * * 1-5"
+  # schedule:
+  #   # 10:45 UTC = 16:15 IST, Monday-Friday (NSE closes at 15:30 IST)
+  #   - cron: "45 10 * * 1-5"
   workflow_dispatch:
     inputs:
       dry_run:

@@ -5,14 +5,17 @@ from __future__ import annotations
 import argparse
 import logging
 import sys
+from datetime import date
+from pathlib import Path
 
-from tradingtips.agent import LLMError, get_llm_client
+from tradingtips.agent import LLMError, build_prompt, get_llm_client
+from tradingtips.agent.digest import SYSTEM_PROMPT
 from tradingtips.config import Settings, load_dotenv, load_screener_config
 from tradingtips.data import Cache, MarketData
 from tradingtips.disclaimer import DISCLAIMER
 from tradingtips.ledger import Ledger
 from tradingtips.notify import NotifyError, get_notifiers
-from tradingtips.pipeline import run_daily, run_report
+from tradingtips.pipeline import find_candidates, run_daily, run_report
 
 log = logging.getLogger("tradingtips")
 
@@ -33,8 +36,18 @@ def build_parser() -> argparse.ArgumentParser:
         help="print the digest instead of sending it, and do not write to the ledger",
     )
     run.add_argument("--no-llm", action="store_true", help="use the offline template digest")
+    run.add_argument(
+        "--digest-file",
+        help="send this already-written digest text instead of calling an LLM (see 'brief')",
+    )
     run.add_argument("--config", help="path to the screener config JSON")
     run.add_argument("--refresh", action="store_true", help="ignore cached market data")
+
+    brief = commands.add_parser(
+        "brief", help="print the writing brief (rules + today's candidates) for an external writer"
+    )
+    brief.add_argument("--config", help="path to the screener config JSON")
+    brief.add_argument("--refresh", action="store_true", help="ignore cached market data")
 
     report = commands.add_parser("report", help="paper-trading performance vs the Nifty 50")
     report.add_argument("--send", action="store_true", help="also send the report to your channels")
@@ -42,9 +55,24 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+class _WrittenDigest:
+    """Stands in for an LLM when the digest text was written outside this program."""
+
+    def __init__(self, path: str) -> None:
+        file = Path(path)
+        if not file.is_file() or not file.read_text(encoding="utf-8").strip():
+            raise ValueError(f"Digest file is missing or empty: {path}")
+        self._text = file.read_text(encoding="utf-8")
+
+    def complete(self, system: str, user: str) -> str:
+        return self._text
+
+
 def _llm_for_run(settings: Settings, args: argparse.Namespace):
     if args.no_llm:
         return None
+    if args.digest_file:
+        return _WrittenDigest(args.digest_file)
     try:
         return get_llm_client(settings)
     except LLMError as exc:
@@ -89,6 +117,12 @@ def main(argv: list[str] | None = None) -> int:
                 log.info("Dry run: nothing was sent and the ledger was not updated.")
             else:
                 log.info("Digest delivered via: %s", ", ".join(result.delivered_to) or "nothing")
+        elif args.command == "brief":
+            config = load_screener_config(
+                args.config or settings.config_path, required=bool(args.config)
+            )
+            candidates = find_candidates(market, config, refresh=args.refresh)
+            print(f"{SYSTEM_PROMPT}\n{build_prompt(candidates, date.today())}")
         else:
             text = run_report(market, ledger, refresh=args.refresh)
             print(text)

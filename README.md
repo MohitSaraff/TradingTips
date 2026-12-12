@@ -41,6 +41,8 @@ built directly from the screen results.
 | `tradingtips run --dry-run` | Fetch data, screen and print the digest. Nothing is sent or recorded. |
 | `tradingtips run` | Full pipeline: send the digest and record the ideas in the ledger. |
 | `tradingtips run --no-llm` | Use the offline template digest instead of calling an LLM. |
+| `tradingtips brief` | Print the writing rules and today's candidates, for a digest written outside this program. |
+| `tradingtips run --digest-file FILE` | Send the digest text in `FILE` instead of calling an LLM. |
 | `tradingtips run --refresh` | Ignore the local cache and re-download market data. |
 | `tradingtips report` | Paper-trading performance of every past idea versus the Nifty 50. |
 | `tradingtips report --send` | Also send that report to your channels. |
@@ -105,10 +107,18 @@ use it as `SMTP_PASSWORD`, and set `NOTIFY_CHANNELS=email`.
 The built-in Nifty 50 list is in `src/tradingtips/data/universe.py`. The index is rebalanced
 twice a year, so review it occasionally.
 
+## Scheduling without an LLM API key (Devin)
+
+If you have no Anthropic or OpenAI key, a scheduled Devin session can write the digest. Each
+weekday after the close it runs `tradingtips brief`, writes the digest from that brief into a
+file, then runs `tradingtips run --digest-file FILE`, which sends it and records the ideas in
+the ledger. It needs `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` saved as Devin secrets.
+
 ## Scheduling with GitHub Actions
 
-`.github/workflows/daily-digest.yml` runs the pipeline Monday to Friday at 16:15 IST
-(NSE closes at 15:30 IST) and commits the updated `ledger/suggestions.csv` back to the repo.
+`.github/workflows/daily-digest.yml` can run the pipeline Monday to Friday at 16:15 IST
+(NSE closes at 15:30 IST) and commit the updated `ledger/suggestions.csv` back to the repo.
+Its schedule is commented out by default; uncomment it once you have an LLM API key.
 
 1. In the repo go to **Settings → Secrets and variables → Actions**.
 2. Add **secrets**: `ANTHROPIC_API_KEY` (or `OPENAI_API_KEY`), `TELEGRAM_BOT_TOKEN`,
