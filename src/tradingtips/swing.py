@@ -361,7 +361,7 @@ def run_swing_backtest(
         if len(table) < MIN_HISTORY:
             continue
         stocks += 1
-        market_up = market.reindex(table.index).ffill().fillna(False).astype(bool)
+        market_up = market.reindex(table.index, method="ffill").eq(True)
         for kind in settings["setups"]:
             busy_until = -1
             for i in np.flatnonzero((table[kind] & market_up & (table.index > start)).to_numpy()):
