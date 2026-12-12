@@ -118,11 +118,14 @@ def _backtest(market: MarketData, tickers: list[str], config: dict, args: argpar
     if args.refresh:
         return load(True)
     try:
-        return load(False)
+        result = load(False)
+        if result.short_stocks <= result.stocks / 2:
+            return result
     except RuntimeError:
-        # The cache may hold the shorter history the daily run downloads.
-        log.info("Cached prices do not go back far enough; downloading a longer history.")
-        return load(True)
+        pass
+    # The cache may hold the shorter history the daily run downloads.
+    log.info("Cached prices do not go back far enough; downloading a longer history.")
+    return load(True)
 
 
 def main(argv: list[str] | None = None) -> int:

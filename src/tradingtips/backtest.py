@@ -38,6 +38,7 @@ class BacktestResult:
     days: int
     stocks: int = 0
     dated_stocks: int = 0  # stocks replayed with dated (not today's) fundamentals
+    short_stocks: int = 0  # stocks whose prices start too late to cover the whole replay
 
     def summary(self) -> pd.DataFrame:
         """One row per horizon, using only picks old enough to have that many days of prices."""
@@ -138,14 +139,7 @@ def run_backtest(
         raise RuntimeError(
             f"Price history starts {bench.index[0]:%Y-%m-%d}, too late to replay {months} months."
         )
-    short = [
-        t for t, series in closes.items() if series.empty or series.index[0] > days[0] - WARMUP
-    ]
-    if len(short) > len(closes) / 2:
-        raise RuntimeError(
-            f"Prices for {len(short)} of {len(closes)} stocks start too late to replay "
-            f"{months} months."
-        )
+    short = sum(series.empty or series.index[0] > days[0] - WARMUP for series in closes.values())
     histories = {
         ticker: _trusted(history, universe[ticker], closes[ticker])
         for ticker, history in (histories or {}).items()
@@ -205,6 +199,7 @@ def run_backtest(
         days=len(days),
         stocks=len(universe),
         dated_stocks=len(histories),
+        short_stocks=int(short),
     )
 
 
@@ -240,11 +235,21 @@ def format_backtest(result: BacktestResult) -> str:
             "'Avg stock' is the average return of every stock in the universe over the same "
             "days, which is the fairest comparison: the picks only show skill if they beat it.",
             "",
-            f"Limits: {_fundamentals_note(result)} The universe is today's list of stocks, "
-            "not the list as it was then. Brokerage and taxes are ignored. A few months and a "
+            f"Limits: {_fundamentals_note(result)}{_short_note(result)} "
+            "The universe is today's list of stocks, not the list as it was then. "
+            "Brokerage and taxes are ignored. A few months and a "
             "few dozen picks cannot prove an edge; a good or bad result here can easily be luck.",
         ]
     return with_disclaimer("\n".join(lines))
+
+
+def _short_note(result: BacktestResult) -> str:
+    if not result.short_stocks:
+        return ""
+    return (
+        f" {result.short_stocks} of {result.stocks} stocks have too little price history for "
+        "the whole period and only take part once they have enough."
+    )
 
 
 def _fundamentals_note(result: BacktestResult) -> str:

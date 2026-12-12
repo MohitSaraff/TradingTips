@@ -166,11 +166,38 @@ def test_too_little_price_history_raises(benchmark):
         run_backtest(short, benchmark.tail(100), CONFIG, months=2)
 
 
-def test_stock_prices_shorter_than_the_benchmark_are_rejected(universe, benchmark):
+def test_stocks_with_short_price_history_are_counted_and_reported(universe, benchmark):
     short = {t: replace(stock, prices=stock.prices.iloc[-100:]) for t, stock in universe.items()}
 
-    with pytest.raises(RuntimeError, match="2 of 2 stocks start too late"):
-        run_backtest(short, benchmark, CONFIG, months=2)
+    config = {"min_screens_passed": 1, "screeners": [{"name": "positive_revenue_growth"}]}
+
+    result = run_backtest(short, benchmark, config, months=2)
+
+    assert result.short_stocks == 2
+    assert "2 of 2 stocks have too little price history" in format_backtest(result)
+
+
+def test_cli_downloads_longer_prices_when_the_cache_is_too_short(
+    monkeypatch, universe, benchmark, capsys
+):
+    refreshes = []
+
+    def load_universe(self, tickers, refresh=False):
+        refreshes.append(refresh)
+        if refresh:
+            return universe
+        return {t: replace(s, prices=s.prices.iloc[-100:]) for t, s in universe.items()}
+
+    monkeypatch.setattr(MarketData, "load_universe", load_universe)
+    monkeypatch.setattr(
+        MarketData, "get_prices", lambda self, tickers, refresh=False: {BENCHMARK_TICKER: benchmark}
+    )
+    monkeypatch.setattr(MarketData, "get_fundamental_history", lambda self, t, refresh=False: {})
+    monkeypatch.setattr(cli, "Cache", lambda path: Cache(":memory:"))
+
+    assert cli.main(["backtest", "--months", "2"]) == 0
+    assert refreshes == [False, True]
+    assert "too little price history" not in capsys.readouterr().out
 
 
 def test_dated_fundamentals_replace_todays_values(universe, benchmark):
