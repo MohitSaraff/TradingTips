@@ -204,3 +204,65 @@ def test_cli_swing_commands(monkeypatch, tmp_path, capsys):
     out = capsys.readouterr().out
     assert "exit after 10 trading days" in out and DISCLAIMER in out
     assert "X.NS" in out_file.read_text()
+
+
+def test_backtest_matches_the_daily_scan_rules():
+    prices = breakout_prices(after=np.linspace(205, 260, 20))
+    market = rising_market(len(prices))
+    wide = {**SETTINGS, "setups": ["breakout"], "min_risk_pct": 0.0}
+    assert len(run_swing_backtest({"X.NS": prices}, market, wide, months=3).trades) == 1
+    # The stop is too close at the close, so the daily scan would not have shown the setup.
+    # It only fits after the next day's higher open.
+    tight = {**wide, "min_risk_pct": 4.0}
+    signal = levels(prices).iloc[265]
+    assert (signal["close"] - signal["breakout_stop"]) / signal["close"] < 0.04
+    assert (prices["Open"].iloc[266] - signal["breakout_stop"]) / prices["Open"].iloc[266] > 0.04
+    assert run_swing_backtest({"X.NS": prices}, market, tight, months=3).trades.empty
+    # Not enough history on the signal day.
+    late = prices.iloc[60:]
+    assert run_swing_backtest({"X.NS": late}, market, wide, months=3).trades.empty
+
+
+def test_setup_on_the_exit_day_is_traded(monkeypatch):
+    prices = make_prices(np.full(230, 100.0))
+    table = pd.DataFrame(
+        {"open": 100.0, "high": 101.0, "low": 99.0, "close": 100.0}, index=prices.index
+    ).assign(pullback=True, pullback_stop=95.0)
+    monkeypatch.setattr("tradingtips.swing.levels", lambda frame: table)
+    settings = {**SETTINGS, "setups": ["pullback"], "max_hold_days": 1}
+
+    result = run_swing_backtest({"X.NS": prices}, rising_market(230), settings, months=1)
+
+    days = list(prices.index.strftime("%Y-%m-%d"))
+    entries = [days.index(day) for day in result.trades["entry_date"]]
+    assert len(entries) > 5
+    assert list(result.trades["exit_date"]) == list(result.trades["entry_date"])
+    assert entries == list(range(entries[0], entries[0] + len(entries)))
+
+
+def test_cli_redownloads_only_short_histories(monkeypatch, tmp_path, capsys):
+    long = breakout_prices(after=np.linspace(205, 260, 60))
+    calls = []
+
+    def download(self, tickers):
+        calls.append(list(tickers))
+        frames = {
+            "A.NS": long,
+            "B.NS": long,
+            "C.NS": long,
+            BENCHMARK_TICKER: rising_market(len(long)),
+        }
+        if len(calls) == 1:
+            frames["A.NS"] = long.iloc[-250:]
+        return {t: frames[t] for t in tickers}
+
+    monkeypatch.setattr(MarketData, "_download", download)
+    monkeypatch.setattr(
+        "tradingtips.pipeline.resolve_universe", lambda name: ["A.NS", "B.NS", "C.NS"]
+    )
+    monkeypatch.setenv("TRADINGTIPS_CACHE_DB", str(tmp_path / "cache.sqlite"))
+    monkeypatch.chdir(tmp_path)
+
+    assert cli.main(["swing-backtest", "--months", "3"]) == 0
+    assert calls[1:] == [["A.NS"]]
+    assert "3 stocks" in capsys.readouterr().out

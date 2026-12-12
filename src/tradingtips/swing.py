@@ -365,11 +365,15 @@ def run_swing_backtest(
         for kind in settings["setups"]:
             busy_until = -1
             for i in np.flatnonzero((table[kind] & market_up & (table.index > start)).to_numpy()):
-                if i <= busy_until:
+                # A setup on the day the last trade ended is bought the next morning: no overlap.
+                # Like the daily scan, skip days without enough history or with a stop-loss
+                # outside the risk limits at the close.
+                stop = float(table[f"{kind}_stop"].iloc[i])
+                if i < max(busy_until, MIN_HISTORY - 1) or not _risk_ok(
+                    float(table["close"].iloc[i]), stop, settings
+                ):
                     continue
-                trade = simulate_trade(
-                    table, int(i), float(table[f"{kind}_stop"].iloc[i]), settings
-                )
+                trade = simulate_trade(table, int(i), stop, settings)
                 if trade is None:
                     continue
                 busy_until = trade.pop("last_row")
@@ -442,7 +446,8 @@ def format_swing_backtest(result: SwingBacktest, show: int = 30) -> str:
         f"₹{STAKE:,}; many trades overlap, so it is not what one account would have earned."
         + (f" {still_open} trade(s) are still open and not counted." if still_open else ""),
         "",
-        "Limits: the stocks are today's index lists, which leaves out companies that dropped "
+        "Limits: the replay takes every setup, while the daily digest shows at most a few. "
+        "The stocks are today's index lists, which leaves out companies that dropped "
         "out, so past results look better than they were. Real fills differ from the open "
         "price, and taxes are ignored. With a target of 3 times the risk, about 1 trade in 4 "
         "must reach it to break even if the others hit their stop-loss.",
