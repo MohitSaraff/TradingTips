@@ -9,5 +9,12 @@
     {"name": "pe_below_sector_median", "params": {}},
     {"name": "positive_revenue_growth", "params": {}},
     {"name": "low_debt", "params": {"max_debt_to_equity": 100}}
-  ]
+  ],
+  "swing": {
+    "enabled": true,
+    "universes": ["nifty50", "midcap150"],
+    "top_n": 5,
+    "reward_to_risk": 3,
+    "max_hold_days": 20
+  }
 }

@@ -47,6 +47,8 @@ built directly from the screen results.
 | `tradingtips report` | Paper-trading performance of every past idea versus the Nifty 50. |
 | `tradingtips report --send` | Also send that report to your channels. |
 | `tradingtips backtest --months 3` | Replay the screens over the past 1 to 36 months and compare the picks 5, 10 and 20 trading days later with the Nifty 50 and the average stock. P/E, revenue growth and debt use Yahoo's dated earnings and statements, so each past day only sees results announced by then. Add `--csv FILE` to save every pick. |
+| `tradingtips swing` | Print today's swing setups for the Nifty 50 and Nifty Midcap 150: market trend, support, resistance, and a stop-loss and target at 3 times the risk. The same section is added to the daily digest. |
+| `tradingtips swing-backtest --months 6` | Replay those setups trade by trade: buy at the next open, exit at the stop-loss, the target or after 20 trading days (`--hold N` to change). Shows each trade's profit or loss on ₹10,000. Add `--csv FILE` to save every trade. |
 
 ## Configuration
 
@@ -106,7 +108,36 @@ set `SMTP_PORT=465` if your network only allows TLS from the start of the connec
 - `ledger_cooldown_days` (default 30): a stock already in the ledger is not recorded again
   within this many days, so one long-running signal is not counted as many paper trades.
 
-The built-in Nifty 50 list is in `src/tradingtips/data/universe.py`. The index is rebalanced
+### Swing setups (the `swing` block in `config/screeners.json`)
+
+```json
+"swing": {
+  "enabled": true,
+  "universes": ["nifty50", "midcap150"],
+  "top_n": 5,
+  "reward_to_risk": 3,
+  "max_hold_days": 20
+}
+```
+
+The daily digest ends with a "swing setups to study" section. A setup is only shown when the
+Nifty 50 is above its 50-day average and the stock is in an uptrend (close above the 50-day
+average, which is above the 200-day average):
+
+| Setup | Shown when |
+| --- | --- |
+| `breakout` | First close above the highest price of the previous 20 days, on more than 1.5 times the usual volume |
+| `near_breakout` | Close within 2% below that resistance, with the last 10 days in a range under 6% |
+| `pullback` | A dip to the 20-day average in the last 3 days, then a close above the previous day's high |
+
+Each setup lists a stop-loss just below recent support and a target at `reward_to_risk` times
+the distance to the stop. Setups whose stop is closer than `min_risk_pct` (1.5) or further than
+`max_risk_pct` (8) of the price are left out. Set `"enabled": false` to remove the section.
+
+In our replays most setups did not reach their target, so treat them as chart-reading practice
+and check `tradingtips swing-backtest` before trusting them.
+
+The built-in Nifty 50 and Nifty Midcap 150 lists are in `src/tradingtips/data/universe.py`. The index is rebalanced
 twice a year, so review it occasionally.
 
 ## Scheduling without an LLM API key (Devin)

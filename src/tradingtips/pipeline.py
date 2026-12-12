@@ -14,6 +14,7 @@ from tradingtips.data import BENCHMARK_TICKER, MarketData, resolve_universe
 from tradingtips.ledger import Ledger, Suggestion, build_report, format_report
 from tradingtips.notify import Notifier
 from tradingtips.screeners import Candidate, build_screeners, run_screens
+from tradingtips.swing import SwingScan, find_setups, format_swing_section, swing_settings
 
 log = logging.getLogger(__name__)
 
@@ -24,6 +25,7 @@ class PipelineResult:
     digest: str
     recorded: list[Suggestion]
     delivered_to: list[str]
+    swing: SwingScan | None = None
 
 
 def find_candidates(
@@ -43,6 +45,25 @@ def find_candidates(
     for candidate in candidates:
         candidate.news = market.get_news(candidate.ticker, refresh=refresh)
     return candidates
+
+
+def swing_tickers(settings: dict[str, Any]) -> list[str]:
+    tickers: list[str] = []
+    for name in settings["universes"]:
+        tickers += resolve_universe(name)
+    return list(dict.fromkeys(tickers))
+
+
+def find_swing_setups(
+    market: MarketData, config: dict[str, Any], refresh: bool = False
+) -> SwingScan | None:
+    """Today's swing setups, or None when the swing section is switched off in the config."""
+    settings = swing_settings(config)
+    if settings is None:
+        return None
+    prices = market.get_prices([*swing_tickers(settings), BENCHMARK_TICKER], refresh=refresh)
+    benchmark = prices.pop(BENCHMARK_TICKER, None)
+    return find_setups(prices, benchmark, settings)
 
 
 def _close_on(frame: pd.DataFrame | None, day: str | None) -> float | None:
@@ -91,12 +112,15 @@ def run_daily(
     today = today or date.today()
     candidates = find_candidates(market, config, refresh=refresh)
     log.info("%d candidate(s) passed the screens", len(candidates))
-    digest = build_digest(candidates, llm, today)
+    swing = find_swing_setups(market, config, refresh=refresh)
+    digest = build_digest(
+        candidates, llm, today, swing_section=format_swing_section(swing) if swing else ""
+    )
 
     recorded: list[Suggestion] = []
     delivered: list[str] = []
     if dry_run:
-        return PipelineResult(candidates, digest, recorded, delivered)
+        return PipelineResult(candidates, digest, recorded, delivered, swing)
 
     benchmark = market.get_prices([BENCHMARK_TICKER], refresh=refresh).get(BENCHMARK_TICKER)
     recorded = ledger.record(
@@ -109,7 +133,7 @@ def run_daily(
     for notifier in notifiers:
         notifier.send(subject, digest)
         delivered.append(notifier.name)
-    return PipelineResult(candidates, digest, recorded, delivered)
+    return PipelineResult(candidates, digest, recorded, delivered, swing)
 
 
 def run_report(market: MarketData, ledger: Ledger, refresh: bool = False) -> str:

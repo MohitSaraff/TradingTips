@@ -98,12 +98,16 @@ def build_prompt(candidates: list[Candidate], today: date) -> str:
 
 
 def build_digest(
-    candidates: list[Candidate], llm: LLMClient | None = None, today: date | None = None
+    candidates: list[Candidate],
+    llm: LLMClient | None = None,
+    today: date | None = None,
+    swing_section: str = "",
 ) -> str:
     """Return the digest text, always wrapped in the disclaimer.
 
     Falls back to a template digest when no LLM is configured or the LLM call fails, so the
-    daily run still delivers the screen results.
+    daily run still delivers the screen results. ``swing_section`` is appended as it is: its
+    price levels are computed by the program and never rewritten by the LLM.
     """
     today = today or date.today()
     body = ""
@@ -115,7 +119,8 @@ def build_digest(
     if not body.strip():
         body = render_offline_digest(candidates, today)
     title = f"📈 TradingTips daily research digest - {today:%d %b %Y}"
-    return with_disclaimer(f"{title}\n\n{body.strip()}")
+    parts = [title, body.strip(), swing_section.strip()]
+    return with_disclaimer("\n\n".join(part for part in parts if part))
 
 
 def render_offline_digest(candidates: list[Candidate], today: date) -> str:
