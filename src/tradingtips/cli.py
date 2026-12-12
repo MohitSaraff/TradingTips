@@ -21,6 +21,9 @@ from tradingtips.pipeline import find_candidates, run_daily, run_report
 
 log = logging.getLogger("tradingtips")
 
+# Two years of prices are loaded and the 200-day average needs about ten months of them.
+MAX_BACKTEST_MONTHS = 12
+
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
@@ -58,7 +61,14 @@ def build_parser() -> argparse.ArgumentParser:
     backtest = commands.add_parser(
         "backtest", help="replay the screens over past months to see how the picks did"
     )
-    backtest.add_argument("--months", type=int, default=3, help="how far back to replay")
+    backtest.add_argument(
+        "--months",
+        type=int,
+        default=3,
+        choices=range(1, MAX_BACKTEST_MONTHS + 1),
+        metavar=f"1-{MAX_BACKTEST_MONTHS}",
+        help="how far back to replay",
+    )
     backtest.add_argument("--config", help="path to the screener config JSON")
     backtest.add_argument("--csv", help="also save every replayed pick to this CSV file")
     backtest.add_argument("--refresh", action="store_true", help="ignore cached market data")

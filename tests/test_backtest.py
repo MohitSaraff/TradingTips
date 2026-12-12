@@ -139,3 +139,8 @@ def test_cli_backtest_prints_report_and_writes_csv(monkeypatch, tmp_path, capsys
     assert not code
     assert DISCLAIMER in capsys.readouterr().out
     assert list(pd.read_csv(out)["ticker"].unique()) == ["GOOD.NS"]
+
+
+def test_cli_rejects_replays_longer_than_the_price_history_supports():
+    with pytest.raises(SystemExit):
+        cli.main(["backtest", "--months", "18"])
