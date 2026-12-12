@@ -75,6 +75,11 @@ built directly from the screen results.
 use it as `SMTP_PASSWORD`, and set `NOTIFY_CHANNELS=email`. The default port 587 uses STARTTLS;
 set `SMTP_PORT=465` if your network only allows TLS from the start of the connection.
 
+The email is sent as formatted HTML with a plain-text copy: headings, a table of levels and a
+small price chart for each swing setup (support, resistance, stop-loss and target drawn on it),
+and a link to each stock's live chart on Yahoo Finance. `EMAIL_TO` takes several addresses
+separated by commas. Telegram and the console get the plain text.
+
 ### Screens (`config/screeners.json`)
 
 ```json

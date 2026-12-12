@@ -97,17 +97,17 @@ def build_prompt(candidates: list[Candidate], today: date) -> str:
     return USER_PROMPT.format(today=today.isoformat(), candidates=data, concept=concept)
 
 
-def build_digest(
-    candidates: list[Candidate],
-    llm: LLMClient | None = None,
-    today: date | None = None,
-    swing_section: str = "",
+def digest_title(today: date) -> str:
+    return f"📈 TradingTips daily research digest - {today:%d %b %Y}"
+
+
+def write_digest_body(
+    candidates: list[Candidate], llm: LLMClient | None = None, today: date | None = None
 ) -> str:
-    """Return the digest text, always wrapped in the disclaimer.
+    """The written part of the digest, without the title, swing section or disclaimer.
 
     Falls back to a template digest when no LLM is configured or the LLM call fails, so the
-    daily run still delivers the screen results. ``swing_section`` is appended as it is: its
-    price levels are computed by the program and never rewritten by the LLM.
+    daily run still delivers the screen results.
     """
     today = today or date.today()
     body = ""
@@ -118,8 +118,25 @@ def build_digest(
             log.error("LLM call failed (%s); falling back to the offline digest", exc)
     if not body.strip():
         body = render_offline_digest(candidates, today)
-    title = f"📈 TradingTips daily research digest - {today:%d %b %Y}"
-    parts = [title, body.strip(), swing_section.strip()]
+    return body.strip()
+
+
+def build_digest(
+    candidates: list[Candidate],
+    llm: LLMClient | None = None,
+    today: date | None = None,
+    swing_section: str = "",
+    body: str | None = None,
+) -> str:
+    """Return the digest text, always wrapped in the disclaimer.
+
+    ``swing_section`` is appended as it is: its price levels are computed by the program and
+    never rewritten by the LLM. Pass ``body`` to reuse text from :func:`write_digest_body`.
+    """
+    today = today or date.today()
+    if body is None:
+        body = write_digest_body(candidates, llm, today)
+    parts = [digest_title(today), body.strip(), swing_section.strip()]
     return with_disclaimer("\n\n".join(part for part in parts if part))
 
 
