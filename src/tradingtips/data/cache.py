@@ -51,6 +51,8 @@ class Cache:
             for idx, row in frame.iterrows()
         ]
         with self._conn:
+            # Replace the whole history: adjusted prices from different downloads must not mix.
+            self._conn.execute("DELETE FROM prices WHERE ticker = ?", (ticker,))
             self._conn.executemany("INSERT OR REPLACE INTO prices VALUES (?,?,?,?,?,?,?)", rows)
             self._touch("prices", ticker)
 

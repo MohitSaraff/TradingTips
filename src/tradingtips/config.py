@@ -20,6 +20,13 @@ DEFAULT_SCREENER_CONFIG: dict[str, Any] = {
         {"name": "positive_revenue_growth", "params": {}},
         {"name": "low_debt", "params": {"max_debt_to_equity": 100}},
     ],
+    "swing": {
+        "enabled": True,
+        "universes": ["nifty50", "midcap150"],
+        "top_n": 5,
+        "reward_to_risk": 3,
+        "max_hold_days": 20,
+    },
 }
 
 

@@ -106,3 +106,11 @@ def test_prices_cached_before_the_close_expire_once_the_daily_bar_is_final():
     # At 16:15 a cache written at 14:00 (2h15m old) is older than the 30 minutes allowed.
     assert price_cache_max_age(datetime(2025, 1, 31, 16, 15, tzinfo=IST)) == 30 * 60
     assert price_cache_max_age(datetime(2025, 1, 31, 23, 0, tzinfo=IST)) == PRICE_TTL
+
+
+def test_saving_prices_replaces_the_previous_history():
+    cache = Cache(":memory:")
+    cache.save_prices("X.NS", make_prices([1.0, 2.0, 3.0, 4.0]))
+    cache.save_prices("X.NS", make_prices([30.0, 40.0]))
+
+    assert list(cache.load_prices("X.NS")["Close"]) == [30.0, 40.0]

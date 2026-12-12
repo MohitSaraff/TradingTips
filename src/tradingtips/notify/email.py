@@ -7,7 +7,7 @@ import ssl
 from email.message import EmailMessage
 
 from tradingtips.config import Settings
-from tradingtips.notify.base import Notifier, NotifyError, register
+from tradingtips.notify.base import Notifier, NotifyError, RichMessage, register
 
 IMPLICIT_TLS_PORT = 465
 
@@ -54,11 +54,30 @@ class EmailNotifier(Notifier):
         return smtp
 
     def _deliver(self, subject: str, body: str) -> None:
+        self._send(self._message(subject, body))
+
+    def _deliver_rich(self, subject: str, body: str, rich: RichMessage) -> None:
+        """Send the HTML version with its charts inline; ``body`` stays as the plain-text part."""
+        message = self._message(subject, body)
+        message.add_alternative(rich.html, subtype="html")
+        html_part = message.get_payload()[-1]
+        for content_id, png in rich.images.items():
+            html_part.add_related(
+                png, maintype="image", subtype="png", cid=f"<{content_id}>", disposition="inline"
+            )
+        if rich.images:
+            html_part.set_param("type", "text/html")
+        self._send(message)
+
+    def _message(self, subject: str, body: str) -> EmailMessage:
         message = EmailMessage()
         message["Subject"] = subject
         message["From"] = self.sender
         message["To"] = ", ".join(self.recipients)
         message.set_content(body)
+        return message
+
+    def _send(self, message: EmailMessage) -> None:
         try:
             with self._connect() as smtp:
                 smtp.login(self.user, self.password)

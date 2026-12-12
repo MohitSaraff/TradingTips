@@ -51,7 +51,9 @@ def market(monkeypatch, uptrend, crash):
         "GOOD.NS": {"name": "Good Co", "revenue_growth": 0.2},
         "BAD.NS": {"name": "Bad Co", "revenue_growth": -0.2},
     }
-    monkeypatch.setattr(market, "_download", lambda tickers: {t: prices[t] for t in tickers})
+    monkeypatch.setattr(
+        market, "_download", lambda tickers: {t: prices[t] for t in tickers if t in prices}
+    )
     monkeypatch.setattr(market, "get_fundamentals", lambda t, refresh=False: fundamentals[t])
     monkeypatch.setattr(market, "get_news", lambda t, limit=5, refresh=False: [f"{t} in the news"])
     return market

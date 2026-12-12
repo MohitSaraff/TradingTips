@@ -11,14 +11,32 @@ from pathlib import Path
 
 from tradingtips.agent import LLMError, build_prompt, get_llm_client
 from tradingtips.agent.digest import SYSTEM_PROMPT
+from tradingtips.backtest import format_backtest, run_backtest
 from tradingtips.config import Settings, load_dotenv, load_screener_config
-from tradingtips.data import Cache, MarketData
-from tradingtips.disclaimer import DISCLAIMER
+from tradingtips.data import BENCHMARK_TICKER, Cache, MarketData, resolve_universe
+from tradingtips.disclaimer import DISCLAIMER, with_disclaimer
 from tradingtips.ledger import Ledger
 from tradingtips.notify import NotifyError, get_notifiers
-from tradingtips.pipeline import find_candidates, run_daily, run_report
+from tradingtips.pipeline import (
+    find_candidates,
+    find_swing_setups,
+    run_daily,
+    run_report,
+    swing_tickers,
+)
+from tradingtips.swing import MIN_HISTORY as SWING_MIN_HISTORY
+from tradingtips.swing import (
+    format_swing_backtest,
+    format_swing_section,
+    run_swing_backtest,
+    swing_settings,
+)
 
 log = logging.getLogger("tradingtips")
+
+# The backtest loads five years of prices; dated revenue and debt go back about three.
+MAX_BACKTEST_MONTHS = 36
+BACKTEST_PRICE_PERIOD = "5y"
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -53,6 +71,43 @@ def build_parser() -> argparse.ArgumentParser:
     report = commands.add_parser("report", help="paper-trading performance vs the Nifty 50")
     report.add_argument("--send", action="store_true", help="also send the report to your channels")
     report.add_argument("--refresh", action="store_true", help="ignore cached market data")
+
+    backtest = commands.add_parser(
+        "backtest", help="replay the screens over past months to see how the picks did"
+    )
+    backtest.add_argument(
+        "--months",
+        type=int,
+        default=3,
+        choices=range(1, MAX_BACKTEST_MONTHS + 1),
+        metavar=f"1-{MAX_BACKTEST_MONTHS}",
+        help="how far back to replay",
+    )
+    backtest.add_argument("--config", help="path to the screener config JSON")
+    backtest.add_argument("--csv", help="also save every replayed pick to this CSV file")
+    backtest.add_argument("--refresh", action="store_true", help="ignore cached market data")
+
+    swing = commands.add_parser(
+        "swing", help="print today's swing setups (trend, support, resistance, stop, target)"
+    )
+    swing.add_argument("--config", help="path to the screener config JSON")
+    swing.add_argument("--refresh", action="store_true", help="ignore cached market data")
+
+    swing_backtest = commands.add_parser(
+        "swing-backtest", help="replay the swing setups trade by trade over past months"
+    )
+    swing_backtest.add_argument(
+        "--months",
+        type=int,
+        default=6,
+        choices=range(1, MAX_BACKTEST_MONTHS + 1),
+        metavar=f"1-{MAX_BACKTEST_MONTHS}",
+        help="how far back to replay",
+    )
+    swing_backtest.add_argument("--hold", type=int, help="most trading days to stay in a trade")
+    swing_backtest.add_argument("--config", help="path to the screener config JSON")
+    swing_backtest.add_argument("--csv", help="also save every replayed trade to this CSV file")
+    swing_backtest.add_argument("--refresh", action="store_true", help="ignore cached data")
     return parser
 
 
@@ -86,6 +141,32 @@ def _llm_for_run(settings: Settings, args: argparse.Namespace):
             raise
         log.warning("%s. Dry run: using the offline template digest instead.", exc)
         return None
+
+
+def _backtest(market: MarketData, tickers: list[str], config: dict, args: argparse.Namespace):
+    def load(refresh: bool):
+        universe = market.load_universe(tickers, refresh=refresh)
+        benchmark = market.get_prices([BENCHMARK_TICKER], refresh=refresh).get(BENCHMARK_TICKER)
+        histories = {t: market.get_fundamental_history(t, refresh=refresh) for t in universe}
+        return run_backtest(universe, benchmark, config, months=args.months, histories=histories)
+
+    if args.refresh:
+        return load(True)
+    try:
+        result = load(False)
+        if result.short_stocks <= result.stocks / 2:
+            return result
+    except RuntimeError:
+        pass
+    # The cache may hold the shorter history the daily run downloads.
+    log.info("Cached prices do not go back far enough; downloading a longer history.")
+    return load(True)
+
+
+def _short_histories(prices: dict, months: int) -> list[str]:
+    """Tickers whose prices lack the run-up the swing replay needs before its start."""
+    rows = months * 21 + SWING_MIN_HISTORY
+    return [ticker for ticker, frame in prices.items() if len(frame) < rows]
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -129,6 +210,42 @@ def main(argv: list[str] | None = None) -> int:
             )
             candidates = find_candidates(market, config, refresh=args.refresh)
             print(f"{SYSTEM_PROMPT}\n{build_prompt(candidates, date.today())}")
+        elif args.command == "backtest":
+            config = load_screener_config(
+                args.config or settings.config_path, required=bool(args.config)
+            )
+            tickers = resolve_universe(config.get("universe", "nifty50"), config.get("tickers"))
+            result = _backtest(MarketData(cache, BACKTEST_PRICE_PERIOD), tickers, config, args)
+            if args.csv:
+                result.picks.to_csv(args.csv, index=False)
+            print(format_backtest(result))
+        elif args.command in ("swing", "swing-backtest"):
+            config = load_screener_config(
+                args.config or settings.config_path, required=bool(args.config)
+            )
+            swing = swing_settings(config)
+            if swing is None:
+                raise ValueError("Swing setups are switched off: set 'swing' in the config.")
+            if args.command == "swing":
+                scan = find_swing_setups(market, config, refresh=args.refresh)
+                print(with_disclaimer(format_swing_section(scan)))
+            else:
+                if args.hold:
+                    swing = swing_settings({"swing": {**swing, "max_hold_days": args.hold}})
+                history = MarketData(cache, BACKTEST_PRICE_PERIOD)
+                tickers = [*swing_tickers(swing), BENCHMARK_TICKER]
+                prices = history.get_prices(tickers, refresh=args.refresh)
+                short = [] if args.refresh else _short_histories(prices, args.months)
+                if short:
+                    # The cache may hold the shorter history the daily run downloads.
+                    log.info("Downloading a longer price history for %d stock(s).", len(short))
+                    prices.update(history.get_prices(short, refresh=True))
+                result = run_swing_backtest(
+                    prices, prices.pop(BENCHMARK_TICKER, None), swing, months=args.months
+                )
+                if args.csv:
+                    result.trades.to_csv(args.csv, index=False)
+                print(format_swing_backtest(result))
         else:
             text = run_report(market, ledger, refresh=args.refresh)
             print(text)

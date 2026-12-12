@@ -9,11 +9,13 @@ from typing import Any
 
 import pandas as pd
 
-from tradingtips.agent import LLMClient, build_digest
+from tradingtips.agent import LLMClient, build_digest, digest_title, write_digest_body
 from tradingtips.data import BENCHMARK_TICKER, MarketData, resolve_universe
 from tradingtips.ledger import Ledger, Suggestion, build_report, format_report
-from tradingtips.notify import Notifier
+from tradingtips.notify import Notifier, RichMessage
+from tradingtips.notify.html import build_rich_digest
 from tradingtips.screeners import Candidate, build_screeners, run_screens
+from tradingtips.swing import SwingScan, find_setups, format_swing_section, swing_settings
 
 log = logging.getLogger(__name__)
 
@@ -24,6 +26,7 @@ class PipelineResult:
     digest: str
     recorded: list[Suggestion]
     delivered_to: list[str]
+    swing: SwingScan | None = None
 
 
 def find_candidates(
@@ -43,6 +46,25 @@ def find_candidates(
     for candidate in candidates:
         candidate.news = market.get_news(candidate.ticker, refresh=refresh)
     return candidates
+
+
+def swing_tickers(settings: dict[str, Any]) -> list[str]:
+    tickers: list[str] = []
+    for name in settings["universes"]:
+        tickers += resolve_universe(name)
+    return list(dict.fromkeys(tickers))
+
+
+def find_swing_setups(
+    market: MarketData, config: dict[str, Any], refresh: bool = False
+) -> SwingScan | None:
+    """Today's swing setups, or None when the swing section is switched off in the config."""
+    settings = swing_settings(config)
+    if settings is None:
+        return None
+    prices = market.get_prices([*swing_tickers(settings), BENCHMARK_TICKER], refresh=refresh)
+    benchmark = prices.pop(BENCHMARK_TICKER, None)
+    return find_setups(prices, benchmark, settings)
 
 
 def _close_on(frame: pd.DataFrame | None, day: str | None) -> float | None:
@@ -77,6 +99,34 @@ def to_suggestions(candidates: list[Candidate], benchmark: pd.DataFrame | None) 
     return suggestions
 
 
+def rich_digest(
+    market: MarketData,
+    candidates: list[Candidate],
+    swing: SwingScan | None,
+    body: str,
+    today: date,
+) -> RichMessage | None:
+    """The formatted digest with a chart per swing setup, or None if it cannot be built.
+
+    The plain-text digest is always sent, so a failure here must not stop the delivery.
+    """
+    try:
+        charts: dict[str, bytes] = {}
+        setups = swing.setups if swing else []
+        if setups:
+            from tradingtips.charts import swing_chart
+
+            prices = market.get_prices([setup.ticker for setup in setups])
+            for setup in setups:
+                if setup.ticker in prices:
+                    charts[setup.ticker] = swing_chart(prices[setup.ticker], setup)
+        tickers = [candidate.ticker for candidate in candidates]
+        return build_rich_digest(digest_title(today), body, tickers, swing, charts)
+    except Exception as exc:
+        log.error("Could not build the formatted digest (%s); sending plain text only", exc)
+        return None
+
+
 def run_daily(
     market: MarketData,
     config: dict[str, Any],
@@ -91,12 +141,19 @@ def run_daily(
     today = today or date.today()
     candidates = find_candidates(market, config, refresh=refresh)
     log.info("%d candidate(s) passed the screens", len(candidates))
-    digest = build_digest(candidates, llm, today)
+    swing = find_swing_setups(market, config, refresh=refresh)
+    body = write_digest_body(candidates, llm, today)
+    digest = build_digest(
+        candidates,
+        today=today,
+        swing_section=format_swing_section(swing) if swing else "",
+        body=body,
+    )
 
     recorded: list[Suggestion] = []
     delivered: list[str] = []
     if dry_run:
-        return PipelineResult(candidates, digest, recorded, delivered)
+        return PipelineResult(candidates, digest, recorded, delivered, swing)
 
     benchmark = market.get_prices([BENCHMARK_TICKER], refresh=refresh).get(BENCHMARK_TICKER)
     recorded = ledger.record(
@@ -106,10 +163,11 @@ def run_daily(
     log.info("Recorded %d new suggestion(s) in %s", len(recorded), ledger.path)
 
     subject = f"TradingTips digest - {today:%d %b %Y} (not financial advice)"
+    rich = rich_digest(market, candidates, swing, body, today) if notifiers else None
     for notifier in notifiers:
-        notifier.send(subject, digest)
+        notifier.send(subject, digest, rich)
         delivered.append(notifier.name)
-    return PipelineResult(candidates, digest, recorded, delivered)
+    return PipelineResult(candidates, digest, recorded, delivered, swing)
 
 
 def run_report(market: MarketData, ledger: Ledger, refresh: bool = False) -> str:
