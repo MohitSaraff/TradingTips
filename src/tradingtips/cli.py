@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import re
 import sys
 from datetime import date
 from pathlib import Path
@@ -65,6 +66,11 @@ class _WrittenDigest:
         self._text = file.read_text(encoding="utf-8")
 
     def complete(self, system: str, user: str) -> str:
+        # The text must cover the shortlist that is about to be recorded in the ledger.
+        tickers = re.findall(r'"ticker": "([^".]+)', user)
+        missing = [t for t in tickers if t not in self._text]
+        if missing:
+            raise ValueError(f"the digest file does not mention {', '.join(missing)}")
         return self._text
 
 

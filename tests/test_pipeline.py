@@ -188,4 +188,10 @@ def test_cli_brief_then_run_with_a_written_digest(market, tmp_path, monkeypatch,
     assert DISCLAIMER in out and "explained by an external writer" in out
     assert (tmp_path / "ledger.csv").exists()
 
+    # A digest written for a different shortlist is replaced by the offline digest.
+    digest.write_text("OTHER.NS explained by an external writer.")
+    assert cli.main(["run", "--config", str(config), "--digest-file", str(digest)]) == 0
+    out = capsys.readouterr().out
+    assert "external writer" not in out and "GOOD.NS" in out
+
     assert cli.main(["run", "--config", str(config), "--digest-file", str(tmp_path / "no")]) == 1
