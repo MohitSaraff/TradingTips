@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from dataclasses import replace
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -162,6 +164,13 @@ def test_too_little_price_history_raises(benchmark):
     short = {"GOOD": make_stock("GOOD", np.linspace(100, 200, 600), revenue_growth=0.2)}
     with pytest.raises(RuntimeError, match="too late"):
         run_backtest(short, benchmark.tail(100), CONFIG, months=2)
+
+
+def test_stock_prices_shorter_than_the_benchmark_are_rejected(universe, benchmark):
+    short = {t: replace(stock, prices=stock.prices.iloc[-100:]) for t, stock in universe.items()}
+
+    with pytest.raises(RuntimeError, match="2 of 2 stocks start too late"):
+        run_backtest(short, benchmark, CONFIG, months=2)
 
 
 def test_dated_fundamentals_replace_todays_values(universe, benchmark):

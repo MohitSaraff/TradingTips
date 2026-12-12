@@ -138,6 +138,14 @@ def run_backtest(
         raise RuntimeError(
             f"Price history starts {bench.index[0]:%Y-%m-%d}, too late to replay {months} months."
         )
+    short = [
+        t for t, series in closes.items() if series.empty or series.index[0] > days[0] - WARMUP
+    ]
+    if len(short) > len(closes) / 2:
+        raise RuntimeError(
+            f"Prices for {len(short)} of {len(closes)} stocks start too late to replay "
+            f"{months} months."
+        )
     histories = {
         ticker: _trusted(history, universe[ticker], closes[ticker])
         for ticker, history in (histories or {}).items()
