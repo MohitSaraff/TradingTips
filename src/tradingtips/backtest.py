@@ -212,7 +212,7 @@ def format_backtest(result: BacktestResult) -> str:
         "",
     ]
     if result.picks.empty:
-        lines.append("No stock passed the screens in this period.")
+        lines.append(f"No stock passed the screens in this period.{_short_note(result)}")
     else:
         lines.append(
             f"{'Held':<9}{'Picks':>6}{'Picks avg':>11}{'Nifty 50':>10}{'Avg stock':>11}"

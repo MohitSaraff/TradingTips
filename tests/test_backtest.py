@@ -175,6 +175,10 @@ def test_stocks_with_short_price_history_are_counted_and_reported(universe, benc
 
     assert result.short_stocks == 2
     assert "2 of 2 stocks have too little price history" in format_backtest(result)
+    # Also said when the short history is why nothing passed (the 200-day average needs it).
+    empty = run_backtest(short, benchmark, CONFIG, months=2)
+    assert empty.picks.empty
+    assert "2 of 2 stocks have too little price history" in format_backtest(empty)
 
 
 def test_cli_downloads_longer_prices_when_the_cache_is_too_short(
