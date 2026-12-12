@@ -21,8 +21,9 @@ from tradingtips.pipeline import find_candidates, run_daily, run_report
 
 log = logging.getLogger("tradingtips")
 
-# Two years of prices are loaded and the 200-day average needs about ten months of them.
-MAX_BACKTEST_MONTHS = 12
+# The backtest loads five years of prices; dated revenue and debt go back about three.
+MAX_BACKTEST_MONTHS = 36
+BACKTEST_PRICE_PERIOD = "5y"
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -107,6 +108,23 @@ def _llm_for_run(settings: Settings, args: argparse.Namespace):
         return None
 
 
+def _backtest(market: MarketData, tickers: list[str], config: dict, args: argparse.Namespace):
+    def load(refresh: bool):
+        universe = market.load_universe(tickers, refresh=refresh)
+        benchmark = market.get_prices([BENCHMARK_TICKER], refresh=refresh).get(BENCHMARK_TICKER)
+        histories = {t: market.get_fundamental_history(t, refresh=refresh) for t in universe}
+        return run_backtest(universe, benchmark, config, months=args.months, histories=histories)
+
+    if args.refresh:
+        return load(True)
+    try:
+        return load(False)
+    except RuntimeError:
+        # The cache may hold the shorter history the daily run downloads.
+        log.info("Cached prices do not go back far enough; downloading a longer history.")
+        return load(True)
+
+
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     logging.basicConfig(
@@ -153,11 +171,7 @@ def main(argv: list[str] | None = None) -> int:
                 args.config or settings.config_path, required=bool(args.config)
             )
             tickers = resolve_universe(config.get("universe", "nifty50"), config.get("tickers"))
-            universe = market.load_universe(tickers, refresh=args.refresh)
-            benchmark = market.get_prices([BENCHMARK_TICKER], refresh=args.refresh)
-            result = run_backtest(
-                universe, benchmark.get(BENCHMARK_TICKER), config, months=args.months
-            )
+            result = _backtest(MarketData(cache, BACKTEST_PRICE_PERIOD), tickers, config, args)
             if args.csv:
                 result.picks.to_csv(args.csv, index=False)
             print(format_backtest(result))

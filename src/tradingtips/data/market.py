@@ -10,6 +10,7 @@ from typing import Any
 import pandas as pd
 
 from tradingtips.data.cache import PRICE_COLUMNS, Cache
+from tradingtips.data.history import build_history
 
 log = logging.getLogger(__name__)
 
@@ -18,6 +19,7 @@ BENCHMARK_TICKER = "^NSEI"  # Nifty 50 index
 PRICE_TTL = 6 * 3600
 FUNDAMENTALS_TTL = 24 * 3600
 NEWS_TTL = 3 * 3600
+EARNINGS_HISTORY_ROWS = 40  # about ten years of quarterly results
 
 IST = timezone(timedelta(hours=5, minutes=30))
 # NSE closes at 15:30 IST; before this time today's daily bar is still an intraday quote.
@@ -137,6 +139,34 @@ class MarketData:
         if fundamentals:
             self.cache.save_document("fundamentals", ticker, fundamentals)
         return fundamentals
+
+    def get_fundamental_history(self, ticker: str, refresh: bool = False) -> dict[str, list]:
+        """Return dated past fundamentals (see ``data.history``); empty if Yahoo has none."""
+        kind = "fundamental_history"
+        cached = None if refresh else self.cache.load_document(kind, ticker, FUNDAMENTALS_TTL)
+        if cached is not None:
+            return cached
+        import yfinance as yf
+
+        try:
+            source = yf.Ticker(ticker)
+            try:
+                earnings = source.get_earnings_dates(limit=EARNINGS_HISTORY_ROWS)
+            except Exception:  # yfinance raises when a company has no earnings history
+                earnings = None
+            history = build_history(
+                earnings,
+                source.income_stmt,
+                source.quarterly_income_stmt,
+                source.balance_sheet,
+                source.quarterly_balance_sheet,
+            )
+        except Exception as exc:
+            log.warning("Fundamental history fetch failed for %s: %s", ticker, exc)
+            return self.cache.load_document(kind, ticker) or {}
+        if any(history.values()):
+            self.cache.save_document(kind, ticker, history)
+        return history
 
     # --- news -----------------------------------------------------------------------------
 

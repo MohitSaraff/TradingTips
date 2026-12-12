@@ -46,7 +46,7 @@ built directly from the screen results.
 | `tradingtips run --refresh` | Ignore the local cache and re-download market data. |
 | `tradingtips report` | Paper-trading performance of every past idea versus the Nifty 50. |
 | `tradingtips report --send` | Also send that report to your channels. |
-| `tradingtips backtest --months 3` | Replay the screens over the past 1 to 12 months and compare the picks 5, 10 and 20 trading days later with the Nifty 50 and the average stock. Past fundamentals are not available, so those screens use today's values. Add `--csv FILE` to save every pick. |
+| `tradingtips backtest --months 3` | Replay the screens over the past 1 to 36 months and compare the picks 5, 10 and 20 trading days later with the Nifty 50 and the average stock. P/E, revenue growth and debt use Yahoo's dated earnings and statements, so each past day only sees results announced by then. Add `--csv FILE` to save every pick. |
 
 ## Configuration
 

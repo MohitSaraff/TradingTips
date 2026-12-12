@@ -18,6 +18,17 @@ CONFIG = {
 
 
 @pytest.fixture
+def uptrend():
+    """Like the shared fixture, with enough history before the replayed months."""
+    return np.linspace(100, 200, 600)
+
+
+@pytest.fixture
+def crash():
+    return np.concatenate([np.full(580, 100.0), np.linspace(99, 70, 20)])
+
+
+@pytest.fixture
 def universe(uptrend, crash):
     return {
         "GOOD": make_stock("GOOD", uptrend, revenue_growth=0.2),
@@ -60,7 +71,7 @@ def test_returns_are_measured_in_trading_days_against_nifty_and_average(universe
 
 def test_screens_only_see_prices_up_to_the_replayed_day(benchmark):
     # Above its 200-day average for the whole period, then collapses in the last 5 days.
-    closes = np.concatenate([np.linspace(100, 200, 255), np.full(5, 50.0)])
+    closes = np.concatenate([np.linspace(100, 200, 595), np.full(5, 50.0)])
     universe = {"FALL": make_stock("FALL", closes, revenue_growth=0.1)}
 
     result = run_backtest(universe, benchmark, CONFIG, months=2)
@@ -84,11 +95,11 @@ def test_picks_too_recent_for_a_horizon_are_left_out_of_it(universe, benchmark):
 
 def test_historical_pe_is_rescaled_by_price(benchmark):
     # Price doubles over the period, so the P/E two months ago was well below today's 30.
-    closes = np.linspace(100, 200, 260)
+    closes = np.linspace(100, 200, 600)
     universe = {
         "CHEAP": make_stock("CHEAP", closes, pe=30.0, sector="Tech"),
-        "PEER1": make_stock("PEER1", np.full(260, 100.0), pe=28.0, sector="Tech"),
-        "PEER2": make_stock("PEER2", np.full(260, 100.0), pe=29.0, sector="Tech"),
+        "PEER1": make_stock("PEER1", np.full(600, 100.0), pe=29.5, sector="Tech"),
+        "PEER2": make_stock("PEER2", np.full(600, 100.0), pe=29.8, sector="Tech"),
     }
     config = {"min_screens_passed": 1, "screeners": [{"name": "pe_below_sector_median"}]}
 
@@ -126,6 +137,7 @@ def test_cli_backtest_prints_report_and_writes_csv(monkeypatch, tmp_path, capsys
         "get_fundamentals",
         lambda self, t, refresh=False: {"revenue_growth": growth[t]},
     )
+    monkeypatch.setattr(MarketData, "get_fundamental_history", lambda self, t, refresh=False: {})
     monkeypatch.setattr(cli, "Cache", lambda path: Cache(":memory:"))
     config = tmp_path / "screeners.json"
     config.write_text(
@@ -143,4 +155,49 @@ def test_cli_backtest_prints_report_and_writes_csv(monkeypatch, tmp_path, capsys
 
 def test_cli_rejects_replays_longer_than_the_price_history_supports():
     with pytest.raises(SystemExit):
-        cli.main(["backtest", "--months", "18"])
+        cli.main(["backtest", "--months", "48"])
+
+
+def test_too_little_price_history_raises(benchmark):
+    short = {"GOOD": make_stock("GOOD", np.linspace(100, 200, 600), revenue_growth=0.2)}
+    with pytest.raises(RuntimeError, match="too late"):
+        run_backtest(short, benchmark.tail(100), CONFIG, months=2)
+
+
+def test_dated_fundamentals_replace_todays_values(universe, benchmark):
+    # GOOD's growth only turned positive on 2025-01-10; BAD's history has nothing usable.
+    histories = {
+        "GOOD": {
+            "eps": [],
+            "revenue_growth": [["2024-06-01", -0.1, "a"], ["2025-01-10", 0.3, "q"]],
+            "debt_to_equity": [],
+        },
+        "BAD": {"eps": [], "revenue_growth": [], "debt_to_equity": []},
+    }
+
+    result = run_backtest(universe, benchmark, CONFIG, months=2, histories=histories)
+
+    assert result.picks["date"].iloc[0] == "2025-01-10"
+    assert (result.stocks, result.dated_stocks) == (2, 1)
+    assert "For 1 of 2 stocks" in format_backtest(result)
+
+
+def test_eps_history_far_from_yahoos_pe_is_ignored(benchmark, caplog):
+    closes = np.full(600, 100.0)
+    quarters = [["2024-03-01", 1.0], ["2024-06-01", 1.0], ["2024-09-01", 1.0], ["2024-12-01", 1.0]]
+    history = {"eps": quarters, "revenue_growth": [], "debt_to_equity": []}
+    universe = {
+        # Dated P/E is 100 / 4 = 25: matches RIGHT's Yahoo P/E, not WRONG's.
+        "RIGHT": make_stock("RIGHT", closes, pe=24.0, sector="Tech"),
+        "WRONG": make_stock("WRONG", closes, pe=5.0, sector="Tech"),
+        "PEER": make_stock("PEER", closes, pe=40.0, sector="Tech"),
+        "PEER2": make_stock("PEER2", closes, pe=50.0, sector="Tech"),
+    }
+    config = {"min_screens_passed": 1, "screeners": [{"name": "pe_below_sector_median"}]}
+
+    result = run_backtest(
+        universe, benchmark, config, months=1, histories={"RIGHT": history, "WRONG": history}
+    )
+
+    assert set(result.picks["ticker"]) == {"RIGHT"}
+    assert "Ignoring EPS history for WRONG" in caplog.text

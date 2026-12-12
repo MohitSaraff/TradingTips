@@ -1,22 +1,30 @@
 """Replay the screens over past trading days to see how the shortlists would have done.
 
 Prices are replayed exactly: on each past day the screens only see closes up to that day.
-Yahoo does not provide past fundamentals, so revenue growth, debt and sector are today's
-values, and P/E is today's P/E rescaled by the price on that day (i.e. earnings held constant).
+P/E, revenue growth and debt come from dated fundamentals (``data.history``) where available,
+so each day only sees results that had been announced by then. A stock without that history
+falls back to today's values, with P/E rescaled by the price on that day.
 """
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass, replace
 from datetime import timedelta
 from typing import Any
 
 import pandas as pd
 
+from tradingtips.data.history import fundamentals_as_of
 from tradingtips.data.market import StockData
 from tradingtips.disclaimer import with_disclaimer
 from tradingtips.screeners import build_screeners, run_screens
 
+log = logging.getLogger(__name__)
+
+DATED_FIELDS = ("pe", "revenue_growth", "debt_to_equity")
+# Price history needed before the first replayed day (the 200-day average, plus holidays).
+WARMUP = pd.Timedelta(days=330)
 DEFAULT_HORIZONS = (5, 10, 20)  # trading days: about 1 week, 2 weeks, 1 month
 PICK_COLUMNS = ["date", "ticker", "entry_price", "screens"]
 
@@ -28,6 +36,8 @@ class BacktestResult:
     start: str | None
     end: str | None
     days: int
+    stocks: int = 0
+    dated_stocks: int = 0  # stocks replayed with dated (not today's) fundamentals
 
     def summary(self) -> pd.DataFrame:
         """One row per horizon, using only picks old enough to have that many days of prices."""
@@ -61,15 +71,40 @@ def _closes(frame: pd.DataFrame | None) -> pd.Series:
     return frame["Close"].dropna()
 
 
-def _as_of(stock: StockData, closes: pd.Series, day: pd.Timestamp) -> StockData | None:
+def _as_of(
+    stock: StockData,
+    closes: pd.Series,
+    day: pd.Timestamp,
+    history: dict[str, list] | None = None,
+) -> StockData | None:
     """The stock as the screens would have seen it after the close on ``day``."""
     if day not in closes.index:
         return None
     fundamentals = dict(stock.fundamentals)
-    pe = fundamentals.get("pe")
-    if isinstance(pe, (int, float)) and closes.iloc[-1] > 0:
-        fundamentals["pe"] = pe * float(closes.loc[day]) / float(closes.iloc[-1])
+    price = float(closes.loc[day])
+    if history:
+        for name in DATED_FIELDS:
+            fundamentals.pop(name, None)
+        fundamentals.update(fundamentals_as_of(history, day, price))
+    else:
+        pe = fundamentals.get("pe")
+        if isinstance(pe, (int, float)) and closes.iloc[-1] > 0:
+            fundamentals["pe"] = pe * price / float(closes.iloc[-1])
     return replace(stock, prices=stock.prices[stock.prices.index <= day], fundamentals=fundamentals)
+
+
+def _trusted(history: dict[str, list], stock: StockData, closes: pd.Series) -> dict[str, list]:
+    """Drop an EPS history whose latest P/E is far from the one Yahoo itself reports."""
+    reported = stock.fundamentals.get("pe")
+    if closes.empty or not isinstance(reported, (int, float)) or reported <= 0:
+        return history
+    dated = fundamentals_as_of(history, closes.index[-1], float(closes.iloc[-1])).get("pe")
+    if dated is None or 0.5 <= dated / reported <= 2:
+        return history
+    log.warning(
+        "Ignoring EPS history for %s: P/E %.0f vs Yahoo %.0f", stock.ticker, dated, reported
+    )
+    return {**history, "eps": []}
 
 
 def _change(closes: pd.Series, start: pd.Timestamp, end: pd.Timestamp) -> float | None:
@@ -84,18 +119,30 @@ def run_backtest(
     config: dict[str, Any],
     months: int = 3,
     horizons: tuple[int, ...] = DEFAULT_HORIZONS,
+    histories: dict[str, dict[str, list]] | None = None,
 ) -> BacktestResult:
     """Replay the configured screens on every trading day of the last ``months`` months.
 
     A stock is picked at most once per ``ledger_cooldown_days``, as in the live ledger. Each
     pick is a pretend purchase at that day's close, measured N trading days later against the
     Nifty 50 and against the average stock in the universe over the same days.
+
+    ``histories`` maps tickers to dated fundamentals from ``MarketData.get_fundamental_history``.
     """
     bench = _closes(benchmark)
     if bench.empty:
         raise RuntimeError("No Nifty 50 prices available for the backtest.")
     closes = {ticker: _closes(stock.prices) for ticker, stock in universe.items()}
     days = bench.index[bench.index > bench.index[-1] - pd.DateOffset(months=months)]
+    if bench.index[0] > days[0] - WARMUP:
+        raise RuntimeError(
+            f"Price history starts {bench.index[0]:%Y-%m-%d}, too late to replay {months} months."
+        )
+    histories = {
+        ticker: _trusted(history, universe[ticker], closes[ticker])
+        for ticker, history in (histories or {}).items()
+        if ticker in universe and any(history.values())
+    }
     position = {day: i for i, day in enumerate(bench.index)}
     cooldown = timedelta(days=max(int(config.get("ledger_cooldown_days", 30)), 1))
     last_picked: dict[str, pd.Timestamp] = {}
@@ -104,7 +151,7 @@ def run_backtest(
     for day in days:
         snapshot = {}
         for ticker, stock in universe.items():
-            seen = _as_of(stock, closes[ticker], day)
+            seen = _as_of(stock, closes[ticker], day, histories.get(ticker))
             if seen is not None:
                 snapshot[ticker] = seen
         candidates = run_screens(
@@ -148,6 +195,8 @@ def run_backtest(
         start=days[0].strftime("%Y-%m-%d") if len(days) else None,
         end=days[-1].strftime("%Y-%m-%d") if len(days) else None,
         days=len(days),
+        stocks=len(universe),
+        dated_stocks=len(histories),
     )
 
 
@@ -183,10 +232,28 @@ def format_backtest(result: BacktestResult) -> str:
             "'Avg stock' is the average return of every stock in the universe over the same "
             "days, which is the fairest comparison: the picks only show skill if they beat it.",
             "",
-            "Limits: prices are replayed exactly, but Yahoo has no past fundamentals, so revenue "
-            "growth and debt are today's values and P/E is today's P/E rescaled to the past "
-            "price. That lets a little hindsight into the fundamental screens. Brokerage and "
-            "taxes are ignored. A few months and a few dozen picks cannot prove an edge; a good "
-            "or bad result here can easily be luck.",
+            f"Limits: {_fundamentals_note(result)} The universe is today's list of stocks, "
+            "not the list as it was then. Brokerage and taxes are ignored. A few months and a "
+            "few dozen picks cannot prove an edge; a good or bad result here can easily be luck.",
         ]
     return with_disclaimer("\n".join(lines))
+
+
+def _fundamentals_note(result: BacktestResult) -> str:
+    dated = (
+        "P/E, revenue growth and debt come from Yahoo's dated earnings and statements, so each "
+        "day only uses results that had already been announced."
+    )
+    current = (
+        "Yahoo has no past fundamentals, so revenue growth and debt are today's values and P/E "
+        "is today's P/E rescaled to the past price. That lets a little hindsight into the "
+        "fundamental screens."
+    )
+    if not result.dated_stocks:
+        return f"Prices are replayed exactly. {current}"
+    if result.dated_stocks >= result.stocks:
+        return f"Prices are replayed exactly. {dated}"
+    return (
+        f"Prices are replayed exactly. For {result.dated_stocks} of {result.stocks} stocks: "
+        f"{dated} For the rest: {current}"
+    )
