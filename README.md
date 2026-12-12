@@ -69,7 +69,8 @@ built directly from the screen results.
    `message.chat.id` into `TELEGRAM_CHAT_ID`.
 
 **Email setup (Gmail):** create an [App Password](https://myaccount.google.com/apppasswords),
-use it as `SMTP_PASSWORD`, and set `NOTIFY_CHANNELS=email`.
+use it as `SMTP_PASSWORD`, and set `NOTIFY_CHANNELS=email`. The default port 587 uses STARTTLS;
+set `SMTP_PORT=465` if your network only allows TLS from the start of the connection.
 
 ### Screens (`config/screeners.json`)
 

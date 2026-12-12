@@ -106,3 +106,39 @@ def test_email_sends_message_with_disclaimer(monkeypatch):
     assert message["To"] == "a@x.com, b@x.com"
     assert message["From"] == "me@x.com"
     assert DISCLAIMER in message.get_content()
+
+
+def test_email_uses_tls_from_the_start_on_port_465(monkeypatch):
+    calls = []
+
+    class FakeSMTPSSL:
+        def __init__(self, host, port, timeout, context):
+            calls.append(("connect", port, context.verify_mode == ssl.CERT_REQUIRED))
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def starttls(self, context=None):
+            calls.append(("starttls",))
+
+        def login(self, user, password):
+            calls.append(("login", user))
+
+        def send_message(self, message):
+            calls.append(("message",))
+
+    monkeypatch.setattr(email_module.smtplib, "SMTP_SSL", FakeSMTPSSL)
+    monkeypatch.setattr(email_module.smtplib, "SMTP", None)
+    settings = Settings(
+        notify_channels=["email"],
+        smtp_port=465,
+        smtp_user="me@x.com",
+        smtp_password="pw",
+        email_to="a@x.com",
+    )
+    get_notifiers(settings)[0].send("Daily digest", "body")
+
+    assert calls == [("connect", 465, True), ("login", "me@x.com"), ("message",)]
