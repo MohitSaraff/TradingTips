@@ -1,4 +1,4 @@
-"""Deliver the digest by email over SMTP (STARTTLS)."""
+"""Deliver the digest by email over SMTP (STARTTLS, or TLS from the start on port 465)."""
 
 from __future__ import annotations
 
@@ -8,6 +8,8 @@ from email.message import EmailMessage
 
 from tradingtips.config import Settings
 from tradingtips.notify.base import Notifier, NotifyError, register
+
+IMPLICIT_TLS_PORT = 465
 
 
 @register
@@ -39,6 +41,18 @@ class EmailNotifier(Notifier):
             recipients,
         )
 
+    def _connect(self) -> smtplib.SMTP:
+        context = ssl.create_default_context()
+        if self.port == IMPLICIT_TLS_PORT:
+            return smtplib.SMTP_SSL(self.host, self.port, timeout=30, context=context)
+        smtp = smtplib.SMTP(self.host, self.port, timeout=30)
+        try:
+            smtp.starttls(context=context)
+        except BaseException:
+            smtp.close()
+            raise
+        return smtp
+
     def _deliver(self, subject: str, body: str) -> None:
         message = EmailMessage()
         message["Subject"] = subject
@@ -46,8 +60,7 @@ class EmailNotifier(Notifier):
         message["To"] = ", ".join(self.recipients)
         message.set_content(body)
         try:
-            with smtplib.SMTP(self.host, self.port, timeout=30) as smtp:
-                smtp.starttls(context=ssl.create_default_context())
+            with self._connect() as smtp:
                 smtp.login(self.user, self.password)
                 smtp.send_message(message)
         except (smtplib.SMTPException, OSError) as exc:
