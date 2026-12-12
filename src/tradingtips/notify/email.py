@@ -65,6 +65,8 @@ class EmailNotifier(Notifier):
             html_part.add_related(
                 png, maintype="image", subtype="png", cid=f"<{content_id}>", disposition="inline"
             )
+        if rich.images:
+            html_part.set_param("type", "text/html")
         self._send(message)
 
     def _message(self, subject: str, body: str) -> EmailMessage:

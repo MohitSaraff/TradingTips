@@ -57,8 +57,8 @@ def test_rich_digest_shows_levels_and_chart_for_each_setup():
 
     rich = build_rich_digest("Title", BODY, ["M&M.NS"], scan, {"X.NS": b"png"})
 
-    assert rich.images == {"chart1": b"png"}
-    assert 'src="cid:chart1"' in rich.html
+    assert rich.images == {"chart1@tradingtips": b"png"}
+    assert 'src="cid:chart1@tradingtips"' in rich.html
     for value in (setup.close, setup.stop, setup.target, setup.resistance, setup.support):
         assert f"₹{value:,.2f}" in rich.html
     assert chart_url("X.NS") in rich.html
@@ -119,16 +119,20 @@ def test_email_sends_html_with_inline_charts_and_plain_fallback(monkeypatch):
     notifier = EmailNotifier("smtp.example.com", 465, "u", "p", "a@example.com", ["b@example.com"])
 
     notifier.send(
-        "Subject", "plain digest", RichMessage('<img src="cid:chart1">', {"chart1": b"x"})
+        "Subject",
+        "plain digest",
+        RichMessage('<img src="cid:chart1@tradingtips">', {"chart1@tradingtips": b"x"}),
     )
 
     message = sent[0]
     plain = message.get_body(("plain",)).get_content()
     html = message.get_body(("html",)).get_content()
     assert plain.startswith(DISCLAIMER) and "plain digest" in plain
-    assert html.count("NOT FINANCIAL ADVICE") == 2 and "cid:chart1" in html
+    assert html.count("NOT FINANCIAL ADVICE") == 2 and "cid:chart1@tradingtips" in html
+    related = next(p for p in message.walk() if p.get_content_type() == "multipart/related")
+    assert related.get_param("type") == "text/html"
     images = [part for part in message.walk() if part.get_content_type() == "image/png"]
-    assert [part["Content-ID"] for part in images] == ["<chart1>"]
+    assert [part["Content-ID"] for part in images] == ["<chart1@tradingtips>"]
     assert images[0].get_content() == b"x"
 
 
@@ -168,7 +172,9 @@ def test_daily_run_sends_the_formatted_digest(monkeypatch, tmp_path):
 
     body, rich = got[0]
     assert body == result.digest
-    assert list(rich.images) == ["chart1"] and rich.images["chart1"].startswith(b"\x89PNG")
+    assert list(rich.images) == ["chart1@tradingtips"] and rich.images[
+        "chart1@tradingtips"
+    ].startswith(b"\x89PNG")
     assert "TradingTips daily research digest - 05 Jan 2026" in rich.html
     assert rich.html.count("NOT FINANCIAL ADVICE") == 2
 
@@ -176,3 +182,10 @@ def test_daily_run_sends_the_formatted_digest(monkeypatch, tmp_path):
     monkeypatch.setattr("tradingtips.charts.swing_chart", lambda *a: 1 / 0)
     assert pipeline.rich_digest(market, [], result.swing, "body", date(2026, 1, 5)) is None
     assert np.isfinite(result.swing.setups[0].target)
+
+
+def test_chart_link_goes_to_the_exchange_named_in_the_heading():
+    html = text_to_html("1. Infosys (INFY.BO)\n\n2. Infosys (INFY)", ["INFY.NS", "INFY.BO"])
+    first, second = html.split("2. Infosys")
+    assert chart_url("INFY.BO") in first and chart_url("INFY.NS") not in first
+    assert chart_url("INFY.NS") in second

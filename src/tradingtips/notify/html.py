@@ -39,10 +39,12 @@ def _is_heading(line: str) -> bool:
 
 
 def _ticker_in(line: str, tickers: Iterable[str]) -> str | None:
-    for ticker in tickers:
-        names = (ticker, ticker.removesuffix(".NS"))
-        if any(re.search(rf"(?<![\w&-]){re.escape(name)}(?![\w&-])", line) for name in names):
-            return ticker
+    tickers = list(tickers)
+    # Full symbols first, so "INFY.BO" is not taken for INFY.NS written without its suffix.
+    for names in (tickers, [ticker.removesuffix(".NS") for ticker in tickers]):
+        for ticker, name in zip(tickers, names, strict=True):
+            if re.search(rf"(?<![\w&-]){re.escape(name)}(?![\w&-]|\.\w)", line):
+                return ticker
     return None
 
 
@@ -144,7 +146,7 @@ def swing_to_html(scan: SwingScan, charts: dict[str, bytes]) -> tuple[str, dict[
     for rank, setup in enumerate(scan.setups, start=1):
         image = None
         if setup.ticker in charts:
-            image = f"chart{rank}"
+            image = f"chart{rank}@tradingtips"
             images[image] = charts[setup.ticker]
         blocks.append(_setup_html(rank, setup, image))
     blocks.append(text_to_html(closing))
