@@ -251,3 +251,33 @@ def test_cli_brief_then_run_with_a_written_digest(market, tmp_path, monkeypatch,
     assert "external writer" not in out and "GOOD.NS" in out
 
     assert cli.main(["run", "--config", str(config), "--digest-file", str(tmp_path / "no")]) == 1
+
+
+def test_cli_swing_only_run_needs_no_digest_writer(market, tmp_path, monkeypatch, capsys):
+    config = tmp_path / "screeners.json"
+    swing = {"universes": ["nifty50"]}
+    config.write_text(__import__("json").dumps({**CONFIG, "long_term_days": [], "swing": swing}))
+    monkeypatch.setenv("LLM_PROVIDER", "anthropic")
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.setenv("NOTIFY_CHANNELS", "console")
+    monkeypatch.setenv("TRADINGTIPS_LEDGER", str(tmp_path / "ledger.csv"))
+    monkeypatch.setenv("TRADINGTIPS_CACHE_DB", str(tmp_path / "cache.sqlite"))
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(cli, "MarketData", lambda cache: market)
+
+    assert cli.main(["run", "--config", str(config)]) == 0
+    out = capsys.readouterr().out
+    assert "SWING SETUPS TO STUDY" in out and "GOOD.NS" not in out
+    assert not (tmp_path / "ledger.csv").exists()
+
+
+def test_cli_uses_the_india_date_for_long_term_days(market, tmp_path, monkeypatch, capsys):
+    config = tmp_path / "screeners.json"
+    config.write_text(__import__("json").dumps({**CONFIG, "long_term_days": ["Friday"]}))
+    monkeypatch.setenv("TRADINGTIPS_CACHE_DB", str(tmp_path / "cache.sqlite"))
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(cli, "MarketData", lambda cache: market)
+    monkeypatch.setattr(cli, "market_today", lambda: date(2025, 1, 31))
+
+    assert cli.main(["brief", "--config", str(config)]) == 0
+    assert "GOOD.NS" in capsys.readouterr().out

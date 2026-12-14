@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 import pandas as pd
@@ -20,6 +20,12 @@ from tradingtips.swing import SwingScan, find_setups, format_swing_section, swin
 log = logging.getLogger(__name__)
 
 WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+IST = timezone(timedelta(hours=5, minutes=30))
+
+
+def market_today() -> date:
+    """Today's date in India, where NSE trades, whatever the host's time zone."""
+    return datetime.now(IST).date()
 
 
 @dataclass
@@ -154,7 +160,7 @@ def run_daily(
     Swing setups go out every run; the long-term ideas, and their ledger entries, only on the
     ``long_term_days`` in the config.
     """
-    today = today or date.today()
+    today = today or market_today()
     long_term = long_term_day(config, today)
     candidates = find_candidates(market, config, refresh=refresh) if long_term else []
     if long_term:
