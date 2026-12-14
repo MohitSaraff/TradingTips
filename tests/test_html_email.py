@@ -149,6 +149,8 @@ def test_daily_run_sends_the_formatted_digest(monkeypatch, tmp_path):
     )
     monkeypatch.setattr(MarketData, "get_fundamentals", lambda self, tickers, refresh=False: {})
     monkeypatch.setattr(pipeline, "resolve_universe", lambda name, tickers=None: ["X.NS"])
+    headlines = ["X Ltd <b>wins</b> order", "X Ltd results"]
+    monkeypatch.setattr(MarketData, "get_news", lambda self, t, limit=5, refresh=False: headlines)
     got = []
 
     class Rich(Notifier):
@@ -177,6 +179,9 @@ def test_daily_run_sends_the_formatted_digest(monkeypatch, tmp_path):
     ].startswith(b"\x89PNG")
     assert "TradingTips daily research digest - 09 Jan 2026" in rich.html
     assert rich.html.count("NOT FINANCIAL ADVICE") == 2
+    assert result.swing.setups[0].news == headlines
+    assert "    - X Ltd <b>wins</b> order" in body
+    assert "<li>X Ltd &lt;b&gt;wins&lt;/b&gt; order</li>" in rich.html
 
     # A chart failure must not stop the email: the plain text still goes out.
     monkeypatch.setattr("tradingtips.charts.swing_chart", lambda *a: 1 / 0)

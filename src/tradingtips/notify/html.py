@@ -12,7 +12,7 @@ from html import escape
 from urllib.parse import quote
 
 from tradingtips.notify.base import RichMessage
-from tradingtips.swing import SETUP_LABELS, SwingScan, SwingSetup, format_swing_section
+from tradingtips.swing import NEWS_NOTE, SETUP_LABELS, SwingScan, SwingSetup, format_swing_section
 
 _FONT = "font-family:Arial,Helvetica,sans-serif"
 _H1 = f"{_FONT};font-size:20px;color:#111827;margin:0 0 12px"
@@ -126,11 +126,19 @@ def _setup_html(rank: int, setup: SwingSetup, image: str | None) -> str:
         if image
         else ""
     )
+    news = (
+        f'<p style="{_TEXT};margin:6px 0 2px">{escape(NEWS_NOTE)}</p>'
+        f'<ul style="{_TEXT};margin:0 0 8px;padding-left:20px">'
+        + "".join(f"<li>{escape(headline)}</li>" for headline in setup.news)
+        + "</ul>"
+        if setup.news
+        else ""
+    )
     return (
         f'<h3 style="{_H3}">{rank}. {escape(name)} - {SETUP_LABELS[setup.kind]} '
         f'<span style="font-size:12px;font-weight:normal">{_chart_link(setup.ticker)}</span></h3>'
         f'<p style="{_TEXT};margin:6px 0">What happened: the stock {escape(setup.reason)}.</p>'
-        f'<table style="border-collapse:collapse;margin:8px 0">{table}</table>{chart}'
+        f'<table style="border-collapse:collapse;margin:8px 0">{table}</table>{chart}{news}'
     )
 
 

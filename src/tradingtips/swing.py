@@ -67,6 +67,7 @@ class SwingSetup:
     volume_ratio: float | None
     reward_to_risk: float
     max_hold_days: int
+    news: list[str] = field(default_factory=list)
 
     @property
     def risk_pct(self) -> float:
@@ -224,6 +225,9 @@ def find_setups(
     return scan
 
 
+NEWS_NOTE = "Recent headlines (Yahoo Finance; check whether they explain the move):"
+
+
 def format_swing_section(scan: SwingScan) -> str:
     """The plain-text swing section appended to the daily digest."""
     lines = ["SWING SETUPS TO STUDY (practice only, not buy or sell calls)"]
@@ -259,6 +263,9 @@ def format_swing_section(scan: SwingScan) -> str:
             f"{s.reward_to_risk:g} times the risk), and exit after {s.max_hold_days} trading "
             "days if neither is reached.",
         ]
+        if s.news:
+            lines.append(f"- {NEWS_NOTE}")
+            lines += [f"    - {headline}" for headline in s.news]
     lines += [
         "",
         "How to use this: the levels are worked out from the last close. If the stock opens "

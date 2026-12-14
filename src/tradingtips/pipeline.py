@@ -20,6 +20,7 @@ from tradingtips.swing import SwingScan, find_setups, format_swing_section, swin
 log = logging.getLogger(__name__)
 
 WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+SWING_HEADLINES = 3
 IST = timezone(timedelta(hours=5, minutes=30))
 
 
@@ -81,7 +82,10 @@ def find_swing_setups(
         return None
     prices = market.get_prices([*swing_tickers(settings), BENCHMARK_TICKER], refresh=refresh)
     benchmark = prices.pop(BENCHMARK_TICKER, None)
-    return find_setups(prices, benchmark, settings)
+    scan = find_setups(prices, benchmark, settings)
+    for setup in scan.setups:
+        setup.news = market.get_news(setup.ticker, limit=SWING_HEADLINES, refresh=refresh)
+    return scan
 
 
 def _close_on(frame: pd.DataFrame | None, day: str | None) -> float | None:
