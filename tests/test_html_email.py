@@ -167,7 +167,7 @@ def test_daily_run_sends_the_formatted_digest(monkeypatch, tmp_path):
     config = {"tickers": ["X.NS"], "screeners": [], "swing": {"universes": ["nifty50"]}}
     market = MarketData(Cache(tmp_path / "cache.sqlite"))
     result = pipeline.run_daily(
-        market, config, Ledger(tmp_path / "ledger.csv"), None, [Rich()], today=date(2026, 1, 5)
+        market, config, Ledger(tmp_path / "ledger.csv"), None, [Rich()], today=date(2026, 1, 9)
     )
 
     body, rich = got[0]
@@ -175,12 +175,12 @@ def test_daily_run_sends_the_formatted_digest(monkeypatch, tmp_path):
     assert list(rich.images) == ["chart1@tradingtips"] and rich.images[
         "chart1@tradingtips"
     ].startswith(b"\x89PNG")
-    assert "TradingTips daily research digest - 05 Jan 2026" in rich.html
+    assert "TradingTips daily research digest - 09 Jan 2026" in rich.html
     assert rich.html.count("NOT FINANCIAL ADVICE") == 2
 
     # A chart failure must not stop the email: the plain text still goes out.
     monkeypatch.setattr("tradingtips.charts.swing_chart", lambda *a: 1 / 0)
-    assert pipeline.rich_digest(market, [], result.swing, "body", date(2026, 1, 5)) is None
+    assert pipeline.rich_digest(market, [], result.swing, "body", date(2026, 1, 9)) is None
     assert np.isfinite(result.swing.setups[0].target)
 
 

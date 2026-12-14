@@ -19,6 +19,8 @@ from tradingtips.swing import SwingScan, find_setups, format_swing_section, swin
 
 log = logging.getLogger(__name__)
 
+WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+
 
 @dataclass
 class PipelineResult:
@@ -46,6 +48,15 @@ def find_candidates(
     for candidate in candidates:
         candidate.news = market.get_news(candidate.ticker, refresh=refresh)
     return candidates
+
+
+def long_term_day(config: dict[str, Any], today: date) -> bool:
+    """Whether today's digest includes the long-term ideas (``long_term_days`` in the config)."""
+    days = {str(day).strip().lower() for day in config.get("long_term_days", ["Friday"])}
+    unknown = sorted(days - set(WEEKDAYS))
+    if unknown:
+        raise ValueError(f"Unknown day {unknown[0]!r} in 'long_term_days'; use names like Friday.")
+    return WEEKDAYS[today.weekday()] in days
 
 
 def swing_tickers(settings: dict[str, Any]) -> list[str]:
@@ -105,6 +116,7 @@ def rich_digest(
     swing: SwingScan | None,
     body: str,
     today: date,
+    long_term: bool = True,
 ) -> RichMessage | None:
     """The formatted digest with a chart per swing setup, or None if it cannot be built.
 
@@ -121,7 +133,7 @@ def rich_digest(
                 if setup.ticker in prices:
                     charts[setup.ticker] = swing_chart(prices[setup.ticker], setup)
         tickers = [candidate.ticker for candidate in candidates]
-        return build_rich_digest(digest_title(today), body, tickers, swing, charts)
+        return build_rich_digest(digest_title(today, long_term), body, tickers, swing, charts)
     except Exception as exc:
         log.error("Could not build the formatted digest (%s); sending plain text only", exc)
         return None
@@ -137,33 +149,47 @@ def run_daily(
     refresh: bool = False,
     today: date | None = None,
 ) -> PipelineResult:
-    """Run the whole pipeline. With ``dry_run`` nothing is sent and the ledger is not touched."""
+    """Run the whole pipeline. With ``dry_run`` nothing is sent and the ledger is not touched.
+
+    Swing setups go out every run; the long-term ideas, and their ledger entries, only on the
+    ``long_term_days`` in the config.
+    """
     today = today or date.today()
-    candidates = find_candidates(market, config, refresh=refresh)
-    log.info("%d candidate(s) passed the screens", len(candidates))
+    long_term = long_term_day(config, today)
+    candidates = find_candidates(market, config, refresh=refresh) if long_term else []
+    if long_term:
+        log.info("%d candidate(s) passed the screens", len(candidates))
+    else:
+        log.info("Not a long-term day: sending the swing setups only")
     swing = find_swing_setups(market, config, refresh=refresh)
-    body = write_digest_body(candidates, llm, today)
+    body = write_digest_body(candidates, llm, today) if long_term else ""
     digest = build_digest(
         candidates,
         today=today,
         swing_section=format_swing_section(swing) if swing else "",
         body=body,
+        long_term=long_term,
     )
 
     recorded: list[Suggestion] = []
     delivered: list[str] = []
     if dry_run:
         return PipelineResult(candidates, digest, recorded, delivered, swing)
+    if not long_term and swing is None:
+        log.info("Swing setups are switched off and today has no long-term ideas: nothing sent")
+        return PipelineResult(candidates, digest, recorded, delivered, swing)
 
-    benchmark = market.get_prices([BENCHMARK_TICKER], refresh=refresh).get(BENCHMARK_TICKER)
-    recorded = ledger.record(
-        to_suggestions(candidates, benchmark),
-        cooldown_days=int(config.get("ledger_cooldown_days", 30)),
-    )
-    log.info("Recorded %d new suggestion(s) in %s", len(recorded), ledger.path)
+    if candidates:
+        benchmark = market.get_prices([BENCHMARK_TICKER], refresh=refresh).get(BENCHMARK_TICKER)
+        recorded = ledger.record(
+            to_suggestions(candidates, benchmark),
+            cooldown_days=int(config.get("ledger_cooldown_days", 30)),
+        )
+        log.info("Recorded %d new suggestion(s) in %s", len(recorded), ledger.path)
 
-    subject = f"TradingTips digest - {today:%d %b %Y} (not financial advice)"
-    rich = rich_digest(market, candidates, swing, body, today) if notifiers else None
+    kind = "digest" if long_term else "swing setups"
+    subject = f"TradingTips {kind} - {today:%d %b %Y} (not financial advice)"
+    rich = rich_digest(market, candidates, swing, body, today, long_term) if notifiers else None
     for notifier in notifiers:
         notifier.send(subject, digest, rich)
         delivered.append(notifier.name)

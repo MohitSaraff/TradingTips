@@ -13,6 +13,7 @@ DEFAULT_SCREENER_CONFIG: dict[str, Any] = {
     "tickers": [],
     "top_n": 5,
     "min_screens_passed": 2,
+    "long_term_days": ["Friday"],
     "screeners": [
         {"name": "rsi_oversold", "params": {"threshold": 30, "window": 14}},
         {"name": "above_sma", "params": {"window": 200}},

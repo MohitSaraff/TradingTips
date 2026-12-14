@@ -97,7 +97,9 @@ def build_prompt(candidates: list[Candidate], today: date) -> str:
     return USER_PROMPT.format(today=today.isoformat(), candidates=data, concept=concept)
 
 
-def digest_title(today: date) -> str:
+def digest_title(today: date, long_term: bool = True) -> str:
+    if not long_term:
+        return f"📈 TradingTips swing setups - {today:%d %b %Y}"
     return f"📈 TradingTips daily research digest - {today:%d %b %Y}"
 
 
@@ -127,6 +129,7 @@ def build_digest(
     today: date | None = None,
     swing_section: str = "",
     body: str | None = None,
+    long_term: bool = True,
 ) -> str:
     """Return the digest text, always wrapped in the disclaimer.
 
@@ -136,7 +139,7 @@ def build_digest(
     today = today or date.today()
     if body is None:
         body = write_digest_body(candidates, llm, today)
-    parts = [digest_title(today), body.strip(), swing_section.strip()]
+    parts = [digest_title(today, long_term), body.strip(), swing_section.strip()]
     return with_disclaimer("\n\n".join(part for part in parts if part))
 
 

@@ -20,6 +20,7 @@ from tradingtips.notify import NotifyError, get_notifiers
 from tradingtips.pipeline import (
     find_candidates,
     find_swing_setups,
+    long_term_day,
     run_daily,
     run_report,
     swing_tickers,
@@ -37,6 +38,11 @@ log = logging.getLogger("tradingtips")
 # The backtest loads five years of prices; dated revenue and debt go back about three.
 MAX_BACKTEST_MONTHS = 36
 BACKTEST_PRICE_PERIOD = "5y"
+
+NO_LONG_TERM_BRIEF = (
+    "NO LONG-TERM DIGEST TODAY: today's email has only the swing setups, which the program "
+    "writes itself. Send it with 'tradingtips run --no-llm'."
+)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -208,8 +214,11 @@ def main(argv: list[str] | None = None) -> int:
             config = load_screener_config(
                 args.config or settings.config_path, required=bool(args.config)
             )
-            candidates = find_candidates(market, config, refresh=args.refresh)
-            print(f"{SYSTEM_PROMPT}\n{build_prompt(candidates, date.today())}")
+            if not long_term_day(config, date.today()):
+                print(NO_LONG_TERM_BRIEF)
+            else:
+                candidates = find_candidates(market, config, refresh=args.refresh)
+                print(f"{SYSTEM_PROMPT}\n{build_prompt(candidates, date.today())}")
         elif args.command == "backtest":
             config = load_screener_config(
                 args.config or settings.config_path, required=bool(args.config)

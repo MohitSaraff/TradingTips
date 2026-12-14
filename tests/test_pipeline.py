@@ -13,7 +13,7 @@ from tradingtips.data import BENCHMARK_TICKER, Cache, MarketData
 from tradingtips.disclaimer import DISCLAIMER
 from tradingtips.ledger import Ledger
 from tradingtips.notify.base import Notifier
-from tradingtips.pipeline import run_daily, run_report
+from tradingtips.pipeline import WEEKDAYS, long_term_day, run_daily, run_report
 
 CONFIG = {
     "universe": "custom",
@@ -21,6 +21,7 @@ CONFIG = {
     "top_n": 5,
     "min_screens_passed": 2,
     "screeners": [{"name": "above_sma"}, {"name": "positive_revenue_growth"}],
+    "long_term_days": list(WEEKDAYS),
 }
 
 
@@ -96,6 +97,59 @@ def test_dry_run_sends_nothing_and_leaves_ledger_alone(market, tmp_path):
     assert notifier.messages == []
     assert result.recorded == [] and result.delivered_to == []
     assert not ledger.path.exists()
+
+
+def test_long_term_ideas_only_on_long_term_days(market, tmp_path):
+    ledger = Ledger(tmp_path / "suggestions.csv")
+    notifier = RecordingNotifier()
+    config = {**CONFIG, "long_term_days": ["Friday"], "swing": {"universes": ["nifty50"]}}
+
+    tuesday = run_daily(market, config, ledger, None, [notifier], today=date(2025, 1, 28))
+
+    assert tuesday.candidates == [] and tuesday.recorded == []
+    assert not ledger.path.exists()
+    subject, body = notifier.messages[0]
+    assert subject.startswith("TradingTips swing setups - 28 Jan 2025")
+    assert "TradingTips swing setups - 28 Jan 2025" in body
+    assert "SWING SETUPS TO STUDY" in body and "GOOD.NS" not in body
+    assert body.startswith(DISCLAIMER)
+
+    friday = run_daily(market, config, ledger, None, [notifier], today=date(2025, 1, 31))
+
+    assert [s.ticker for s in friday.recorded] == ["GOOD.NS"]
+    subject, body = notifier.messages[1]
+    assert subject.startswith("TradingTips digest - 31 Jan 2025")
+    assert "Good Co (GOOD.NS)" in body and "SWING SETUPS TO STUDY" in body
+
+
+def test_nothing_is_sent_without_swing_setups_or_long_term_ideas(market, tmp_path):
+    notifier = RecordingNotifier()
+    config = {**CONFIG, "long_term_days": ["Friday"]}
+    result = run_daily(
+        market, config, Ledger(tmp_path / "l.csv"), None, [notifier], today=date(2025, 1, 28)
+    )
+    assert notifier.messages == [] and result.delivered_to == []
+
+
+def test_long_term_days_config():
+    monday, friday = date(2025, 1, 27), date(2025, 1, 31)
+    assert long_term_day({}, friday) and not long_term_day({}, monday)
+    assert long_term_day({"long_term_days": [" monday "]}, monday)
+    assert not long_term_day({"long_term_days": []}, friday)
+    with pytest.raises(ValueError, match="long_term_days"):
+        long_term_day({"long_term_days": ["Fri"]}, friday)
+
+
+def test_cli_brief_on_a_swing_only_day(market, tmp_path, monkeypatch, capsys):
+    config = tmp_path / "screeners.json"
+    config.write_text(__import__("json").dumps({**CONFIG, "long_term_days": []}))
+    monkeypatch.setenv("TRADINGTIPS_CACHE_DB", str(tmp_path / "cache.sqlite"))
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(cli, "MarketData", lambda cache: market)
+
+    assert cli.main(["brief", "--config", str(config)]) == 0
+    out = capsys.readouterr().out
+    assert out.startswith("NO LONG-TERM DIGEST TODAY") and "GOOD.NS" not in out
 
 
 def test_cli_dry_run_prints_digest_without_credentials(market, tmp_path, monkeypatch, capsys):
