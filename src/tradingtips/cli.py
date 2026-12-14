@@ -6,7 +6,6 @@ import argparse
 import logging
 import re
 import sys
-from datetime import date
 from pathlib import Path
 
 from tradingtips.agent import LLMError, build_prompt, get_llm_client
@@ -20,6 +19,8 @@ from tradingtips.notify import NotifyError, get_notifiers
 from tradingtips.pipeline import (
     find_candidates,
     find_swing_setups,
+    long_term_day,
+    market_today,
     run_daily,
     run_report,
     swing_tickers,
@@ -37,6 +38,11 @@ log = logging.getLogger("tradingtips")
 # The backtest loads five years of prices; dated revenue and debt go back about three.
 MAX_BACKTEST_MONTHS = 36
 BACKTEST_PRICE_PERIOD = "5y"
+
+NO_LONG_TERM_BRIEF = (
+    "NO LONG-TERM DIGEST TODAY: today's email has only the swing setups, which the program "
+    "writes itself. Send it with 'tradingtips run --no-llm'."
+)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -185,19 +191,23 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         if args.command == "run":
+            config = load_screener_config(
+                args.config or settings.config_path, required=bool(args.config)
+            )
+            today = market_today()
             # Resolve the LLM and channels first so a misconfiguration fails before any work.
-            llm = _llm_for_run(settings, args)
+            # Swing-only days write no long-term digest, so they need no writer.
+            llm = _llm_for_run(settings, args) if long_term_day(config, today) else None
             notifiers = [] if args.dry_run else get_notifiers(settings)
             result = run_daily(
                 market,
-                load_screener_config(
-                    args.config or settings.config_path, required=bool(args.config)
-                ),
+                config,
                 ledger,
                 llm,
                 notifiers,
                 dry_run=args.dry_run,
                 refresh=args.refresh,
+                today=today,
             )
             if args.dry_run:
                 print(result.digest)
@@ -208,8 +218,12 @@ def main(argv: list[str] | None = None) -> int:
             config = load_screener_config(
                 args.config or settings.config_path, required=bool(args.config)
             )
-            candidates = find_candidates(market, config, refresh=args.refresh)
-            print(f"{SYSTEM_PROMPT}\n{build_prompt(candidates, date.today())}")
+            today = market_today()
+            if not long_term_day(config, today):
+                print(NO_LONG_TERM_BRIEF)
+            else:
+                candidates = find_candidates(market, config, refresh=args.refresh)
+                print(f"{SYSTEM_PROMPT}\n{build_prompt(candidates, today)}")
         elif args.command == "backtest":
             config = load_screener_config(
                 args.config or settings.config_path, required=bool(args.config)

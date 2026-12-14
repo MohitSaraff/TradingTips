@@ -1,7 +1,9 @@
 # TradingTips
 
 An AI stock **research assistant** for beginner investors in the Indian stock market (NSE).
-Every weekday after the market closes it:
+Every weekday after the market closes it sends swing setups to study from the Nifty 50 and
+Nifty Midcap 150. On Fridays (set by `long_term_days` in the config) the email also has
+long-term ideas: it
 
 1. downloads prices and fundamentals for the Nifty 50,
 2. runs a set of configurable screens,
@@ -125,6 +127,9 @@ separated by commas. Telegram and the console get the plain text.
 }
 ```
 
+`long_term_days` (default `["Friday"]`) lists the weekdays whose email also has the long-term
+ideas and records them in the ledger; on other days the email has only the swing setups.
+
 The daily digest ends with a "swing setups to study" section. A setup is only shown when the
 Nifty 50 is above its 50-day average and the stock is in an uptrend (close above the 50-day
 average, which is above the 200-day average):
@@ -150,7 +155,8 @@ twice a year, so review it occasionally.
 If you have no Anthropic or OpenAI key, a scheduled Devin session can write the digest. Each
 weekday after the close it runs `tradingtips brief`, writes the digest from that brief into a
 file, then runs `tradingtips run --digest-file FILE`, which sends it and records the ideas in
-the ledger. It needs `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` saved as Devin secrets.
+the ledger. On days without long-term ideas the brief says so, and `tradingtips run --no-llm`
+sends the swing setups. It needs `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` saved as Devin secrets.
 
 ## Scheduling with GitHub Actions
 
