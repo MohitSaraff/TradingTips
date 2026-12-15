@@ -1,0 +1,172 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1 id="title">{{ symbol }}</h1>
+    <p class="muted" id="subtitle"></p>
+  </div>
+  <div class="price-big" id="price"></div>
+</div>
+<div id="setup"></div>
+<div class="band" id="band"></div>
+<section class="panel">
+  <div class="panel-head">
+    <h2>Daily chart</h2>
+    <div class="seg" id="ranges">
+      <button data-days="66">3M</button><button data-days="130" aria-pressed="true">6M</button><button data-days="260">1Y</button><button data-days="400">All</button>
+    </div>
+  </div>
+  <div class="legend">
+    <span><i style="background:#3b6fd8"></i>20-day average</span><span><i style="background:#d97706"></i>50-day average</span><span><i style="background:#8b5cf6"></i>200-day average</span>
+    <span>Dashed: support and resistance (20-day low and high)</span><span>Arrows: past signals</span>
+  </div>
+  <div id="chart" class="chart-big"></div>
+</section>
+<div class="grid cols-2" style="margin-top:14px">
+  <section class="panel"><h2>Key numbers</h2><dl class="kv" id="numbers"></dl></section>
+  <section class="panel"><h2>Recent headlines</h2><div id="news"></div><p class="small muted" style="margin-top:8px">From Yahoo Finance. Headlines come without dates and can be weeks old.</p></section>
+</div>
+<section class="panel">
+  <div class="panel-head"><h2>Past signals in the last 12 months</h2><span class="small muted" id="trade-summary"></span></div>
+  <div id="trades"></div>
+</section>
+<section class="panel">
+  <h2>Position-size calculator</h2>
+  <p class="small muted">Work out how many shares keep a loss at the stop-loss to a set share of your capital. Pre-filled with this stock's levels where there is a setup.</p>
+  <div id="sizer"></div>
+</section>
+{% endblock %}
+{% block script %}
+<script>
+const SYMBOL = {{ symbol | tojson }};
+const { fmt, tone, esc, tag } = TT;
+let chart, candleSeries, data;
+
+function numbers(d) {
+  const s = d.snapshot, f = d.fundamentals || {};
+  const row = (k, v) => `<dt>${k}</dt><dd>${v}</dd>`;
+  document.getElementById("numbers").innerHTML = [
+    row("Sector", esc(f.sector || "–")),
+    row("Industry", esc(f.industry || "–")),
+    row("Market cap", fmt.cap(f.market_cap)),
+    row("P/E", fmt.num(f.pe, 1)),
+    row("Debt to equity", f.debt_to_equity == null ? "–" : fmt.num(f.debt_to_equity, 0) + "%"),
+    row("Return on equity", fmt.pct(f.roe)),
+    row("52-week range", `${fmt.price(s.low_52w)} – ${fmt.price(s.high_52w)}`),
+    row("RSI (14 days)", fmt.num(s.rsi, 0)),
+    row("20 / 50 / 200-day average", `${fmt.num(s.sma20, 0)} / ${fmt.num(s.sma50, 0)} / ${fmt.num(s.sma200, 0)}`),
+    row("Support · resistance", `${fmt.price(s.support)} · ${fmt.price(s.next_resistance)}`),
+    row("Volume vs usual", fmt.x(s.volume_ratio)),
+  ].join("");
+}
+
+function header(d) {
+  const s = d.snapshot, l = d.live, f = d.fundamentals || {};
+  document.title = `${d.symbol} · TradingTips`;
+  document.getElementById("subtitle").innerHTML = `${esc(f.name || "")} · ${s.universe === "nifty50" ? "Nifty 50" : "Nifty Midcap 150"} · <a href="${TT.yahooUrl(d.symbol)}" target="_blank" rel="noopener">Yahoo Finance</a>`;
+  document.getElementById("price").innerHTML = l.live
+    ? `${fmt.price(l.price)}<div class="small ${tone(l.change)}">${fmt.signed(l.change)} · ${l.time} IST (delayed)</div>`
+    : `${fmt.price(s.close)}<div class="small ${tone(s.change)}">${fmt.signed(s.change)} · close ${fmt.dateShort(s.date)}</div>`;
+  const stat = (label, value, sub = "") => `<div class="stat"><div class="label">${label}</div><div class="value">${value}</div><div class="sub">${sub}</div></div>`;
+  const trend = s.uptrend ? `<span class="up">Up</span>` : s.close > s.sma200 ? "Mixed" : `<span class="down">Down</span>`;
+  document.getElementById("band").innerHTML = [
+    stat("Trend", trend, s.uptrend ? "Close > 50-day > 200-day" : "Not in the uptrend the rules need"),
+    stat("1 month", `<span class="${tone(s.change_1m)}">${fmt.signed(s.change_1m)}</span>`, `3M ${fmt.signed(s.change_3m)} · 1Y ${fmt.signed(s.change_1y)}`),
+    stat("From 52-week high", fmt.signed(s.from_high), fmt.price(s.high_52w)),
+    stat("To resistance", fmt.signed(s.to_resistance), fmt.price(s.next_resistance)),
+  ].join("");
+  const st = d.setup;
+  document.getElementById("setup").innerHTML = st ? `<div class="panel" style="margin-bottom:14px">
+      <div class="panel-head"><h2>${tag(st.kind)} setup at the ${fmt.date(st.date)} close</h2><span class="small muted">Rank ${st.rank} of today's setups</span></div>
+      <p>${esc(st.reason)}</p>
+      <div class="levels" style="max-width:640px">
+        <div><div class="k">Close</div><div class="v">${fmt.price(st.close)}</div></div>
+        <div><div class="k">Stop-loss</div><div class="v down">${fmt.price(st.stop)} (−${fmt.pct(st.risk_pct)})</div></div>
+        <div><div class="k">Target ${fmt.num(st.reward_to_risk, 0)}:1</div><div class="v up">${fmt.price(st.target)} (${fmt.signed(st.reward_pct)})</div></div>
+        <div><div class="k">Time limit</div><div class="v">${st.max_hold_days} trading days</div></div>
+      </div>
+      <p class="small muted" style="margin-top:8px">In the replay a setup is bought at the next day's open, so the real stop distance and target move with that price.</p>
+    </div>` : `<p class="small muted">No setup at the latest close. The chart and past signals below still show how the rules have treated this stock.</p>`;
+}
+
+function drawChart(d) {
+  const el = document.getElementById("chart");
+  chart = TT.makeChart(el, { rightPriceScale: { scaleMargins: { top: 0.05, bottom: 0.22 } } });
+  candleSeries = chart.addCandlestickSeries({
+    upColor: TT.css("--up"), downColor: TT.css("--down"), borderVisible: false,
+    wickUpColor: TT.css("--up"), wickDownColor: TT.css("--down"),
+    autoscaleInfoProvider: (base) => {
+      const r = base();
+      if (r && d.setup) {
+        r.priceRange.minValue = Math.min(r.priceRange.minValue, d.setup.stop);
+        r.priceRange.maxValue = Math.max(r.priceRange.maxValue, d.setup.target);
+      }
+      return r;
+    },
+  });
+  candleSeries.setData(d.chart.candles);
+  const vol = chart.addHistogramSeries({ priceScaleId: "vol", priceFormat: { type: "volume" }, lastValueVisible: false, priceLineVisible: false });
+  chart.priceScale("vol").applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
+  vol.setData(d.chart.volume.map((v) => ({ time: v.time, value: v.value, color: (v.up ? TT.css("--up") : TT.css("--down")) + "55" })));
+  for (const [key, color] of [["sma20", "#3b6fd8"], ["sma50", "#d97706"], ["sma200", "#8b5cf6"]]) {
+    const s = chart.addLineSeries({ color, lineWidth: 1.5, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
+    s.setData(d.chart[key]);
+  }
+  const snap = d.snapshot;
+  TT.priceLine(candleSeries, snap.next_resistance, "Resistance", TT.css("--text-muted"));
+  TT.priceLine(candleSeries, snap.support, "Support", TT.css("--text-muted"));
+  if (d.setup) {
+    TT.priceLine(candleSeries, d.setup.stop, "Stop-loss", TT.css("--down"), 0);
+    TT.priceLine(candleSeries, d.setup.target, "Target", TT.css("--up"), 0);
+  }
+  if (d.live.live) TT.priceLine(candleSeries, d.live.price, "Live " + d.live.time, TT.css("--accent"), 1);
+  const markers = [];
+  for (const t of d.trades) {
+    markers.push({ time: t.entry_date, position: "belowBar", color: TT.css("--accent"), shape: "arrowUp", text: TT.labels[t.setup] });
+    if (t.outcome !== "open") markers.push({ time: t.exit_date, position: "aboveBar", color: t.return > 0 ? TT.css("--up") : TT.css("--down"), shape: "arrowDown", text: fmt.signed(t.return) });
+  }
+  markers.sort((a, b) => (a.time < b.time ? -1 : 1));
+  candleSeries.setMarkers(markers);
+  setRange(130);
+}
+function setRange(days) {
+  const c = data.chart.candles;
+  chart.timeScale().setVisibleRange({ from: c[Math.max(0, c.length - days)].time, to: c[c.length - 1].time });
+  document.querySelectorAll("#ranges button").forEach((b) => b.setAttribute("aria-pressed", String(+b.dataset.days === days)));
+}
+document.getElementById("ranges").addEventListener("click", (e) => { if (e.target.dataset.days) setRange(+e.target.dataset.days); });
+
+function trades(d) {
+  const closed = d.trades.filter((t) => t.outcome !== "open");
+  const wins = closed.filter((t) => t.return > 0).length;
+  document.getElementById("trade-summary").textContent = closed.length
+    ? `${closed.length} finished, ${wins} profitable, average ${fmt.signed(closed.reduce((a, t) => a + t.return, 0) / closed.length, 2)}`
+    : "";
+  TT.table(document.getElementById("trades"), tradeColumns, d.trades, { sortKey: "entry_date", empty: "The rules found no setup in this stock in the last 12 months." });
+}
+const outcomeLabel = { target: "Target hit", stop: "Stop-loss hit", time: "Time up", open: "Still open" };
+const tradeColumns = [
+  { key: "setup", label: "Setup", render: (r) => tag(r.setup) },
+  { key: "entry_date", label: "Bought", render: (r) => fmt.date(r.entry_date) },
+  { key: "entry", label: "Entry", num: true, render: (r) => fmt.price(r.entry) },
+  { key: "stop", label: "Stop-loss", num: true, render: (r) => fmt.price(r.stop) },
+  { key: "target", label: "Target", num: true, render: (r) => fmt.price(r.target) },
+  { key: "exit_date", label: "Sold", render: (r) => (r.outcome === "open" ? "–" : fmt.date(r.exit_date)) },
+  { key: "exit", label: "Exit", num: true, render: (r) => fmt.price(r.exit) },
+  { key: "outcome", label: "Result", render: (r) => outcomeLabel[r.outcome] },
+  { key: "return", label: "Profit / loss", num: true, render: (r) => `<span class="${tone(r.return)}">${fmt.signed(r.return)}</span>` },
+];
+
+function render(d) {
+  data = d;
+  header(d);
+  numbers(d);
+  document.getElementById("news").innerHTML = d.news.length ? `<ul class="news">${d.news.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>` : `<p class="muted">No headlines found.</p>`;
+  drawChart(d);
+  trades(d);
+  const st = d.setup;
+  TT.sizer(document.getElementById("sizer"), st ? { entry: +st.close.toFixed(2), stop: +st.stop.toFixed(2), rr: st.reward_to_risk } : { entry: +d.snapshot.close.toFixed(2), stop: +d.snapshot.support.toFixed(2) });
+}
+TT.load("/api/stock/" + encodeURIComponent(SYMBOL), document.getElementById("band"), render);
+</script>
+{% endblock %}

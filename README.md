@@ -50,6 +50,7 @@ built directly from the screen results.
 | `tradingtips report --send` | Also send that report to your channels. |
 | `tradingtips backtest --months 3` | Replay the screens over the past 1 to 36 months and compare the picks 5, 10 and 20 trading days later with the Nifty 50 and the average stock. P/E, revenue growth and debt use Yahoo's dated earnings and statements, so each past day only sees results announced by then. Add `--csv FILE` to save every pick. |
 | `tradingtips swing` | Print today's swing setups for the Nifty 50 and Nifty Midcap 150: market trend, support, resistance, and a stop-loss and target at 3 times the risk. The same section is added to the daily digest. |
+| `tradingtips serve` | Run the website (install with `pip install -e ".[web]"`). See [Website](#website). |
 | `tradingtips swing-backtest --months 6` | Replay those setups trade by trade: buy at the next open, exit at the stop-loss, the target or after 20 trading days (`--hold N` to change). Shows each trade's profit or loss on ₹10,000. Add `--csv FILE` to save every trade. |
 
 ## Configuration
@@ -189,6 +190,27 @@ equal-sized purchase held until today and shows:
 
 Brokerage and taxes are ignored. Give it several months before drawing conclusions.
 
+## Website
+
+`tradingtips serve --host 0.0.0.0 --port 8000` runs a website on the same rules, with no LLM:
+
+- **Dashboard:** Nifty trend and market filter, today's top swing setups with an annotated chart,
+  the delayed live price and where it sits between stop-loss and target.
+- **Breaking out:** stocks in an uptrend trading above their 20-day high during the session, with
+  projected volume. Unconfirmed until the close.
+- **Screener:** all 198 stocks filtered on index, setup, trend, RSI, distance from the 52-week
+  high, volume, P/E and sector, with CSV export.
+- **Stock page:** candlestick chart with averages, support, resistance, stop-loss, target and past
+  signals; key numbers, headlines, a 12-month signal history and a position-size calculator.
+- **Track record:** the 3, 6 or 12-month replay with every trade, results by setup and a running
+  profit chart.
+- **Long-term:** the weekly Nifty 50 screen, rebuilt after the configured long-term day's close.
+- **Learn** and **About:** how the rules work, the glossary and the settings in use.
+
+Daily prices refresh after each close, intraday quotes (5-minute bars from Yahoo, about 15
+minutes delayed) every 90 seconds while NSE is open. Before making the site public, check the
+data licence and the SEBI rules for research analysts.
+
 ## Project layout
 
 ```
@@ -198,6 +220,7 @@ src/tradingtips/
   agent/       LLM clients, prompts, offline digest and the "concept of the day" curriculum
   notify/      pluggable delivery channels: telegram, email, console
   ledger/      CSV paper-trading ledger and the benchmark report
+  web/         the website: FastAPI app, data refresh service, templates and static files
   pipeline.py  wires the steps together
   cli.py       the `tradingtips` command
 config/screeners.json            screen configuration

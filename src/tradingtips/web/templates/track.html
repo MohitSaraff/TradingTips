@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Track record</h1>
+    <p class="muted">Every setup the rules would have found, replayed day by day: bought at the next open with ₹{{ "{:,}".format(stake) }}, sold at the stop-loss, the target or the time limit. Costs of 0.25% per trade are included.</p>
+  </div>
+  <div class="seg" id="months">{% for m in months %}<button data-months="{{ m }}" {% if m == 6 %}aria-pressed="true"{% endif %}>{{ m }} months</button>{% endfor %}</div>
+</div>
+<div class="note">A replay uses today's index members and assumes every trade fills at the open. Real results are usually worse. A good past record does not mean the next trade will work.</div>
+<div class="band" id="band"></div>
+<div class="grid cols-2">
+  <section class="panel"><h2>Results by setup</h2><div id="summary"></div></section>
+  <section class="panel"><h2>Running profit from finished trades</h2><div id="curve" class="chart-mid"></div></section>
+</div>
+<section class="panel">
+  <div class="panel-head">
+    <h2>Every trade</h2>
+    <div class="filters" style="margin:0">
+      <select id="f-setup" aria-label="Setup"><option value="">All setups</option><option value="breakout">Breakout</option><option value="near_breakout">Near breakout</option><option value="pullback">Pullback</option></select>
+      <select id="f-outcome" aria-label="Result"><option value="">All results</option><option value="target">Target hit</option><option value="stop">Stop-loss hit</option><option value="time">Time up</option><option value="open">Still open</option></select>
+      <button class="btn" id="csv">Download CSV</button>
+    </div>
+  </div>
+  <div id="trades"><div class="skeleton">Replaying…</div></div>
+</section>
+{% endblock %}
+{% block script %}
+<script>
+const { fmt, tone, esc, tag, stockUrl } = TT;
+let current, tradesTable, curveChart, curveSeries;
+const outcomeLabel = { target: "Target hit", stop: "Stop-loss hit", time: "Time up", open: "Still open" };
+const columns = [
+  { key: "symbol", label: "Stock", render: (r) => `<a href="${stockUrl(r.symbol)}">${esc(r.symbol)}</a>` },
+  { key: "setup", label: "Setup", render: (r) => tag(r.setup) },
+  { key: "entry_date", label: "Bought", render: (r) => fmt.date(r.entry_date) },
+  { key: "entry", label: "Entry", num: true, render: (r) => fmt.price(r.entry) },
+  { key: "stop", label: "Stop-loss", num: true, render: (r) => fmt.price(r.stop) },
+  { key: "target", label: "Target", num: true, render: (r) => fmt.price(r.target) },
+  { key: "exit_date", label: "Sold", render: (r) => (r.outcome === "open" ? "–" : fmt.date(r.exit_date)) },
+  { key: "exit", label: "Exit / now", num: true, render: (r) => fmt.price(r.exit) },
+  { key: "days_held", label: "Days", num: true },
+  { key: "outcome", label: "Result", render: (r) => outcomeLabel[r.outcome] },
+  { key: "return", label: "Profit / loss", num: true, render: (r) => `<span class="${tone(r.return)}">${fmt.signed(r.return)}</span>` },
+  { key: "rupees", label: "₹", num: true, render: (r) => `<span class="${tone(r.rupees)}">${fmt.rupees(r.rupees)}</span>` },
+];
+function filtered() {
+  const s = document.getElementById("f-setup").value, o = document.getElementById("f-outcome").value;
+  return current.trades.filter((t) => (!s || t.setup === s) && (!o || t.outcome === o));
+}
+function render(d) {
+  current = d;
+  const all = d.summary.find((r) => r.setup === "all") || {};
+  const stat = (label, value, sub = "") => `<div class="stat"><div class="label">${label}</div><div class="value">${value}</div><div class="sub">${sub}</div></div>`;
+  document.getElementById("band").innerHTML = [
+    stat("Period", `${fmt.dateShort(d.start)} – ${fmt.dateShort(d.end)}`, `${d.stocks} stocks scanned`),
+    stat("Finished trades", all.trades || 0, `${all.still_open || 0} still open`),
+    stat("Profitable", fmt.pct(all.made_money, 0), `Target ${fmt.pct(all.hit_target, 0)} · stop ${fmt.pct(all.hit_stop, 0)}`),
+    stat("Average per trade", `<span class="${tone(all.avg_return)}">${fmt.signed(all.avg_return, 2)}</span>`, `Best ${fmt.signed(all.best)} · worst ${fmt.signed(all.worst)}`),
+    stat("Total, ₹10,000 a trade", `<span class="${tone(all.rupees)}">${fmt.rupees(all.rupees)}</span>`, `${fmt.num(all.avg_days, 1)} days held on average`),
+  ].join("");
+  TT.table(document.getElementById("summary"), [
+    { key: "label", label: "Setup" },
+    { key: "trades", label: "Trades", num: true },
+    { key: "hit_target", label: "Target", num: true, render: (r) => fmt.pct(r.hit_target, 0) },
+    { key: "hit_stop", label: "Stop", num: true, render: (r) => fmt.pct(r.hit_stop, 0) },
+    { key: "time_up", label: "Time up", num: true, render: (r) => fmt.pct(r.time_up, 0) },
+    { key: "avg_return", label: "Avg", num: true, render: (r) => `<span class="${tone(r.avg_return)}">${fmt.signed(r.avg_return, 2)}</span>` },
+    { key: "rupees", label: "Total ₹", num: true, render: (r) => `<span class="${tone(r.rupees)}">${fmt.rupees(r.rupees)}</span>` },
+  ], d.summary.filter((r) => r.trades), { empty: "No finished trades." });
+  if (!curveChart) {
+    curveChart = TT.makeChart(document.getElementById("curve"), { localization: { priceFormatter: (p) => fmt.rupees(p) } });
+    curveSeries = curveChart.addBaselineSeries({ baseValue: { type: "price", price: 0 }, topLineColor: TT.css("--up"), bottomLineColor: TT.css("--down"),
+      topFillColor1: TT.css("--up") + "33", topFillColor2: TT.css("--up") + "05", bottomFillColor1: TT.css("--down") + "05", bottomFillColor2: TT.css("--down") + "33" });
+  }
+  curveSeries.setData(d.curve);
+  curveChart.timeScale().fitContent();
+  if (!tradesTable) tradesTable = TT.table(document.getElementById("trades"), columns, filtered(), { sortKey: "entry_date", tall: true, empty: "No trades match." });
+  else tradesTable.update(filtered());
+}
+function loadMonths(m) {
+  document.querySelectorAll("#months button").forEach((b) => b.setAttribute("aria-pressed", String(+b.dataset.months === m)));
+  TT.load("/api/track-record?months=" + m, tradesTable ? null : document.getElementById("trades"), render);
+}
+document.getElementById("months").addEventListener("click", (e) => { if (e.target.dataset.months) loadMonths(+e.target.dataset.months); });
+["f-setup", "f-outcome"].forEach((id) => document.getElementById(id).addEventListener("change", () => tradesTable.update(filtered())));
+document.getElementById("csv").addEventListener("click", () => TT.downloadCSV("track-record.csv", ["symbol", "setup", "signal_date", "entry_date", "entry", "stop", "target", "exit_date", "exit", "days_held", "outcome", "return", "rupees"], filtered()));
+loadMonths(6);
+</script>
+{% endblock %}

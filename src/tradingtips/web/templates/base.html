@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ title }} · TradingTips</title>
+<meta name="description" content="Educational NSE stock research: swing setups, screener and trade replay on 15-minute delayed data.">
+<link rel="icon" href="{{ url_for('static', path='favicon.svg') }}" type="image/svg+xml">
+<link rel="stylesheet" href="{{ url_for('static', path='style.css') }}">
+</head>
+<body data-page="{{ page }}">
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="/"><img src="{{ url_for('static', path='favicon.svg') }}" alt="" width="22" height="22"> TradingTips</a>
+    <nav class="nav" id="nav">
+      {% for key, (href, label) in pages.items() %}
+      <a href="{{ href }}" {% if key == page %}aria-current="page"{% endif %}>{{ label }}</a>
+      {% endfor %}
+    </nav>
+    <form class="search" action="javascript:void(0)" id="search-form" role="search">
+      <input id="search" list="symbols" placeholder="Search a stock" aria-label="Search a stock" autocomplete="off">
+      <datalist id="symbols">{% for s in symbols %}<option value="{{ s }}">{% endfor %}</datalist>
+    </form>
+    <button class="menu" id="menu" aria-label="Menu" aria-expanded="false">☰</button>
+  </div>
+</header>
+<div class="ribbon" id="status-ribbon">
+  <span class="dot" id="status-dot"></span><span id="status-text">Loading market data…</span>
+  <span class="ribbon-note">Prices about 15 minutes delayed · Educational only, not investment advice</span>
+</div>
+<main class="wrap">
+{% block content %}{% endblock %}
+</main>
+<footer class="footer">
+  <div class="wrap">
+    <p class="disclaimer"><strong>Not financial advice.</strong> {{ disclaimer.removeprefix("⚠️ NOT FINANCIAL ADVICE. ") }}</p>
+    <p class="muted">Setups are produced by fixed, published rules (see <a href="/about">About</a>), not by a person or an AI judging each stock. Past replays do not predict future results. No orders are placed by this site. Data: Yahoo Finance, delayed about 15 minutes during market hours. Charts by <a href="https://www.tradingview.com/" rel="noopener" target="_blank">TradingView Lightweight Charts</a>. <a href="https://app.devin.ai/sessions/0a329b3d5e144593afdef668006627e0" rel="noopener" target="_blank">Request changes</a></p>
+  </div>
+</footer>
+<script src="{{ url_for('static', path='lightweight-charts.js') }}"></script>
+<script src="{{ url_for('static', path='app.js') }}"></script>
+{% block script %}{% endblock %}
+</body>
+</html>

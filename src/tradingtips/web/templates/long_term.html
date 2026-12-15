@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Long-term screen</h1>
+    <p class="muted">A weekly list of Nifty 50 companies that pass at least two simple quality and value screens. It is rebuilt after Friday's close. These are companies to research, not a buy list, and a weekly list is not meant for daily trading.</p>
+  </div>
+</div>
+<div id="list"><div class="skeleton">Working out the screen…</div></div>
+<section class="panel">
+  <h2>The screens</h2>
+  <ul class="small">
+    <li><strong>RSI oversold:</strong> the 14-day RSI is below 30, so the price has fallen sharply lately.</li>
+    <li><strong>Above the 200-day average:</strong> the long-term trend is up.</li>
+    <li><strong>P/E below its sector median:</strong> cheaper than similar companies relative to profit.</li>
+    <li><strong>Revenue growing:</strong> sales rose compared with a year ago.</li>
+    <li><strong>Low debt:</strong> debt is less than equity.</li>
+  </ul>
+</section>
+{% endblock %}
+{% block script %}
+<script>
+const { fmt, esc, stockUrl } = TT;
+function render(d) {
+  const el = document.getElementById("list");
+  if (!d.candidates.length) { el.innerHTML = `<div class="empty">No company passed ${d.min_screens_passed} screens this week.</div>`; return; }
+  el.innerHTML = `<p class="small muted">Prices from the ${fmt.date(d.date)} close. Ranked by screens passed, then signal strength.</p>
+    <div class="cards">${d.candidates.map((c) => {
+      const f = c.fundamentals || {};
+      return `<article class="panel setup-card">
+        <div class="setup-top"><div>${c.page ? `<a class="sym" href="${stockUrl(c.symbol)}">${esc(c.symbol)}</a>` : `<span class="sym">${esc(c.symbol)}</span>`}
+          <div class="small muted">${esc(f.name || "")} · ${esc(f.sector || "")}</div></div>
+          <div class="price-big">${fmt.price(c.price)}</div></div>
+        <div class="levels">
+          <div><div class="k">P/E</div><div class="v">${fmt.num(f.pe, 1)}</div></div>
+          <div><div class="k">Debt / equity</div><div class="v">${f.debt_to_equity == null ? "–" : fmt.num(f.debt_to_equity, 0) + "%"}</div></div>
+          <div><div class="k">ROE</div><div class="v">${fmt.pct(f.roe)}</div></div>
+          <div><div class="k">Market cap</div><div class="v">${fmt.cap(f.market_cap)}</div></div>
+        </div>
+        <ul class="small" style="margin:0;padding-left:18px">${c.reasons.map((r) => `<li>${esc(r)}</li>`).join("")}</ul>
+        ${f.summary ? `<p class="small muted">${esc(f.summary.slice(0, 280))}${f.summary.length > 280 ? "…" : ""}</p>` : ""}
+        ${c.news.length ? `<ul class="news">${c.news.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>` : ""}
+      </article>`;
+    }).join("")}</div>`;
+}
+TT.load("/api/long-term", document.getElementById("list"), render);
+</script>
+{% endblock %}
