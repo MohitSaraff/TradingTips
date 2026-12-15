@@ -216,4 +216,5 @@ def test_site_password(tmp_path):
     assert client.get("/api/overview").status_code == 401
     assert client.get("/", auth=("anyone", "wrong")).status_code == 401
     assert client.get("/", headers={"Authorization": "Basic !!"}).status_code == 401
+    assert client.get("/", headers={"Authorization": "Basic \xe9"}).status_code == 401
     assert client.get("/", auth=("anyone", "pw")).status_code == 200

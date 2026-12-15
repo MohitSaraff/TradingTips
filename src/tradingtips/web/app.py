@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import base64
-import binascii
 import secrets
 import time as clock
 from contextlib import asynccontextmanager
@@ -54,7 +53,7 @@ def password_ok(header: str, password: str) -> bool:
         return False
     try:
         given = base64.b64decode(encoded, validate=True).decode().partition(":")[2]
-    except (binascii.Error, UnicodeDecodeError):
+    except ValueError:
         return False
     return secrets.compare_digest(given.encode(), password.encode())
 
