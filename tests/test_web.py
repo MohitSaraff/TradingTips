@@ -206,3 +206,14 @@ def test_api_waits_for_data(tmp_path):
     assert client.get("/api/overview").status_code == 503
     assert client.get("/api/long-term").status_code == 503
     assert client.get("/").status_code == 200
+
+
+def test_site_password(tmp_path):
+    client = TestClient(create_app(Service(tmp_path / "cache.sqlite"), start=False, password="pw"))
+    assert client.get("/api/health").status_code == 200
+    denied = client.get("/")
+    assert denied.status_code == 401 and "Basic" in denied.headers["www-authenticate"]
+    assert client.get("/api/overview").status_code == 401
+    assert client.get("/", auth=("anyone", "wrong")).status_code == 401
+    assert client.get("/", headers={"Authorization": "Basic !!"}).status_code == 401
+    assert client.get("/", auth=("anyone", "pw")).status_code == 200
