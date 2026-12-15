@@ -84,6 +84,7 @@ def test_breakouts_now_splits_crossing_and_approaching():
         "FAR.NS": {**base, "uptrend": True},
         "DOWN.NS": {**base, "uptrend": False},
         "ALREADY.NS": {**base, "uptrend": True, "close": 105.0},
+        "YESTERDAY.NS": {**base, "uptrend": True, "resistance": 99.0},
     }
     quotes = {
         "CROSS.NS": quote(105, volume=1_000_000),
@@ -91,6 +92,7 @@ def test_breakouts_now_splits_crossing_and_approaching():
         "FAR.NS": quote(99),
         "DOWN.NS": quote(106),
         "ALREADY.NS": quote(107),
+        "YESTERDAY.NS": quote(105),
     }
     result = breakouts_now(snapshots, quotes)
     assert [r["symbol"] for r in result["crossing"]] == ["CROSS"]

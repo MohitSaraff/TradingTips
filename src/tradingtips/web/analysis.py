@@ -245,8 +245,8 @@ def breakouts_now(
         resistance = snap.get("next_resistance")
         if not live["live"] or not snap.get("uptrend") or not resistance:
             continue
-        if snap["close"] > resistance:
-            continue  # already above it at the last close: not a fresh breakout
+        if snap["close"] > snap.get("resistance", resistance):
+            continue  # broke out at the last close: today is not a fresh breakout
         row = {"ticker": ticker, "symbol": symbol(ticker), **snap, **live}
         pace = live.get("volume_pace") or 0
         if live["price"] > resistance:
