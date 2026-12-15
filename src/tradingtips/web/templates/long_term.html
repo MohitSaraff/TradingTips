@@ -28,7 +28,7 @@ function render(d) {
     <div class="cards">${d.candidates.map((c) => {
       const f = c.fundamentals || {};
       return `<article class="panel setup-card">
-        <div class="setup-top"><div><a class="sym" href="${stockUrl(c.symbol)}">${esc(c.symbol)}</a>
+        <div class="setup-top"><div>${c.page ? `<a class="sym" href="${stockUrl(c.symbol)}">${esc(c.symbol)}</a>` : `<span class="sym">${esc(c.symbol)}</span>`}
           <div class="small muted">${esc(f.name || "")} · ${esc(f.sector || "")}</div></div>
           <div class="price-big">${fmt.price(c.price)}</div></div>
         <div class="levels">

@@ -12,7 +12,7 @@ import time as clock
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -128,6 +128,8 @@ class Service:
             benchmark = prices.pop(BENCHMARK_TICKER, None)
             if not prices:
                 raise RuntimeError("No prices could be downloaded from Yahoo Finance.")
+            if benchmark is None or benchmark.empty:
+                raise RuntimeError("No Nifty 50 prices could be downloaded from Yahoo Finance.")
             state = self.load(prices, benchmark)
             for setup in state.scan["setups"]:
                 if setup["top"] or setup["kind"] == "breakout":
@@ -186,6 +188,7 @@ class Service:
                         "symbol": symbol(c.ticker),
                         "price": c.price,
                         "price_date": c.price_date,
+                        "page": c.ticker in self.tickers,
                         "screens": c.screens,
                         "reasons": c.reasons,
                         "news": c.news[:3],
@@ -281,7 +284,7 @@ class Service:
         state = self.daily
         return bool(
             state
-            and long_term_day(self.config, now.date())
+            and long_term_day(self.config, date.fromisoformat(state.date))
             and (self.long_term.get("date") or "") < state.date
         )
 
