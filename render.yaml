@@ -1,0 +1,16 @@
+# Render Blueprint for the TradingTips website: https://render.com/docs/blueprint-spec
+services:
+  - type: web
+    name: tradingtips
+    runtime: python
+    plan: free
+    region: singapore
+    buildCommand: pip install ".[web]"
+    startCommand: tradingtips serve --host 0.0.0.0 --port $PORT --config config/screeners.json
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.8"
+      - key: TRADINGTIPS_SITE_PASSWORD
+        sync: false

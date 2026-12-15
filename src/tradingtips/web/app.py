@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import base64
+import secrets
 import time as clock
 from contextlib import asynccontextmanager
 from datetime import datetime
@@ -10,7 +12,7 @@ from typing import Any
 
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.exception_handlers import http_exception_handler
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -44,7 +46,19 @@ PAGES = {
 }
 
 
-def create_app(service: Service, start: bool = True) -> FastAPI:
+def password_ok(header: str, password: str) -> bool:
+    """Check an HTTP Basic ``Authorization`` header; any user name is accepted."""
+    scheme, _, encoded = header.partition(" ")
+    if scheme.lower() != "basic":
+        return False
+    try:
+        given = base64.b64decode(encoded, validate=True).decode().partition(":")[2]
+    except ValueError:
+        return False
+    return secrets.compare_digest(given.encode(), password.encode())
+
+
+def create_app(service: Service, start: bool = True, password: str | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(_: FastAPI):
         if start:
@@ -55,6 +69,20 @@ def create_app(service: Service, start: bool = True) -> FastAPI:
     app = FastAPI(title="TradingTips", docs_url=None, redoc_url=None, lifespan=lifespan)
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
     templates = Jinja2Templates(directory=HERE / "templates")
+
+    if password:
+
+        @app.middleware("http")
+        async def require_password(request: Request, call_next):
+            if request.url.path == "/api/health" or password_ok(
+                request.headers.get("authorization", ""), password
+            ):
+                return await call_next(request)
+            return Response(
+                "A password is needed to open this site.",
+                status_code=401,
+                headers={"WWW-Authenticate": 'Basic realm="TradingTips", charset="UTF-8"'},
+            )
 
     def page(request: Request, name: str, **extra: Any) -> HTMLResponse:
         context = {

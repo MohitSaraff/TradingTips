@@ -211,6 +211,17 @@ Daily prices refresh after each close, intraday quotes (5-minute bars from Yahoo
 minutes delayed) every 90 seconds while NSE is open. Before making the site public, check the
 data licence and the SEBI rules for research analysts.
 
+Set `TRADINGTIPS_SITE_PASSWORD` to ask visitors for a password (the browser's sign-in box; any
+user name works). `/api/health` stays open for uptime checks.
+
+### Hosting on Render
+
+`render.yaml` deploys the site on Render's free plan: in Render choose **New > Blueprint**, pick
+this repository, and enter a value for `TRADINGTIPS_SITE_PASSWORD` (leave it empty for no
+password). The site gets a `https://<name>.onrender.com` address, and a custom domain can be
+added under the service's **Settings > Custom Domains**. On the free plan the site sleeps after
+15 minutes without visits; the next visit takes about a minute to start and then reloads prices.
+
 ## Project layout
 
 ```

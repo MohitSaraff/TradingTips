@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import os
 import re
 import sys
 from pathlib import Path
@@ -133,7 +134,9 @@ def _serve(settings: Settings, args: argparse.Namespace) -> None:
             f"The website needs extra packages ({exc.name}): pip install -e '.[web]'"
         ) from exc
     service = Service(settings.cache_db, args.config or settings.config_path)
-    uvicorn.run(create_app(service), host=args.host, port=args.port, log_level="info")
+    password = os.environ.get("TRADINGTIPS_SITE_PASSWORD") or None
+    app = create_app(service, password=password)
+    uvicorn.run(app, host=args.host, port=args.port, log_level="info")
 
 
 class _WrittenDigest:
