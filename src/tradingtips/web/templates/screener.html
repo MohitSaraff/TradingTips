@@ -43,8 +43,8 @@ function match(r, f) {
   if (f.setup === "any" && !r.setup) return false;
   if (f.setup && f.setup !== "any" && r.setup !== f.setup) return false;
   if (f.trend === "up" && !r.uptrend) return false;
-  if (f.trend === "above200" && !(r.close > r.sma200)) return false;
-  if (f.trend === "below200" && !(r.close < r.sma200)) return false;
+  if (f.trend === "above200" && !(r.sma200 != null && r.close > r.sma200)) return false;
+  if (f.trend === "below200" && !(r.sma200 != null && r.close < r.sma200)) return false;
   if (f.rsi_min != null && !(r.rsi >= f.rsi_min)) return false;
   if (f.rsi_max != null && !(r.rsi <= f.rsi_max)) return false;
   if (f.near_high != null && !(r.from_high >= -f.near_high / 100)) return false;
