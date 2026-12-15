@@ -173,7 +173,8 @@ def test_pages_render(client):
         response = client.get(path)
         assert response.status_code == 200, path
         assert "Not financial advice" in response.text
-    assert client.get("/stock/NOPE").status_code == 404
+    missing = client.get("/stock/NOPE")
+    assert missing.status_code == 404 and "Page not found" in missing.text
 
 
 def test_overview_lists_the_breakout(client):

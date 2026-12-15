@@ -9,9 +9,11 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.exception_handlers import http_exception_handler
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from tradingtips.agent.concepts import CONCEPTS
 from tradingtips.data.market import BENCHMARK_TICKER, IST
@@ -64,6 +66,15 @@ def create_app(service: Service, start: bool = True) -> FastAPI:
             **extra,
         }
         return templates.TemplateResponse(request, f"{name}.html", context)
+
+    @app.exception_handler(StarletteHTTPException)
+    async def not_found(request: Request, exc: StarletteHTTPException):
+        path = request.url.path
+        if exc.status_code != 404 or path.startswith(("/api/", "/static/")):
+            return await http_exception_handler(request, exc)
+        response = page(request, "not_found", message=exc.detail)
+        response.status_code = 404
+        return response
 
     def require_daily():
         if service.daily is None:

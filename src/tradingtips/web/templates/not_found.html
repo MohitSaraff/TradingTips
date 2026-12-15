@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Page not found</h1>
+    <p class="muted">{{ message if message and message != "Not Found" else "There is nothing at this address." }}</p>
+  </div>
+</div>
+<div class="panel">
+  <p>Search for a Nifty 50 or Nifty Midcap 150 stock in the box at the top, or go back to the <a href="/">dashboard</a>.</p>
+</div>
+{% endblock %}

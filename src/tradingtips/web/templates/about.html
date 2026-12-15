@@ -16,7 +16,7 @@
     <li>It does not use AI to pick stocks, and it never places orders.</li>
   </ul>
   <h2>The rules in use</h2>
-  <table class="panel" style="padding:0">
+  <div class="table-wrap"><table>
     <tbody>
       <tr><td>Stocks</td><td>{% for u in settings.universes %}{{ {"nifty50": "Nifty 50", "midcap150": "Nifty Midcap 150"}.get(u, u) }}{% if not loop.last %}, {% endif %}{% endfor %}</td></tr>
       <tr><td>Market filter</td><td>Nifty 50 above its 50-day average</td></tr>
@@ -27,7 +27,7 @@
       <tr><td>Costs in replays</td><td>{{ settings.cost_pct }}% per trade</td></tr>
       <tr><td>Replay stake</td><td>₹{{ "{:,}".format(stake) }} per trade</td></tr>
     </tbody>
-  </table>
+  </table></div>
   <h2>Data</h2>
   <p>Prices, company figures and headlines come from Yahoo Finance and can be late, missing or wrong. Always check a price with your broker before acting on it.</p>
   <h2>Important</h2>

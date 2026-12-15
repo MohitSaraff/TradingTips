@@ -95,6 +95,14 @@ function drawChart(d) {
   candleSeries = chart.addCandlestickSeries({
     upColor: TT.css("--up"), downColor: TT.css("--down"), borderVisible: false,
     wickUpColor: TT.css("--up"), wickDownColor: TT.css("--down"),
+    autoscaleInfoProvider: (base) => {
+      const r = base();
+      if (r && d.setup) {
+        r.priceRange.minValue = Math.min(r.priceRange.minValue, d.setup.stop);
+        r.priceRange.maxValue = Math.max(r.priceRange.maxValue, d.setup.target);
+      }
+      return r;
+    },
   });
   candleSeries.setData(d.chart.candles);
   const vol = chart.addHistogramSeries({ priceScaleId: "vol", priceFormat: { type: "volume" }, lastValueVisible: false, priceLineVisible: false });
