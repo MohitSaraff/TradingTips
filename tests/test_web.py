@@ -150,16 +150,26 @@ def test_candles_and_replay_summary():
 def client(tmp_path, monkeypatch):
     service = Service(tmp_path / "cache.sqlite")
     prices = breakout_prices()
-    service.load({"X.NS": prices, "Y.NS": make_prices(np.linspace(100, 150, 300))},
-                 rising_market(len(prices)))
+    service.load(
+        {"X.NS": prices, "Y.NS": make_prices(np.linspace(100, 150, 300))},
+        rising_market(len(prices)),
+    )
     monkeypatch.setattr(service, "news", lambda ticker, limit=6: ["A headline"])
     monkeypatch.setattr(service, "company", lambda ticker: {"name": "X Ltd", "pe": 20.0})
     return TestClient(create_app(service, start=False))
 
 
 def test_pages_render(client):
-    for path in ("/", "/breakouts", "/screener", "/stock/X", "/track-record", "/long-term",
-                 "/learn", "/about"):
+    for path in (
+        "/",
+        "/breakouts",
+        "/screener",
+        "/stock/X",
+        "/track-record",
+        "/long-term",
+        "/learn",
+        "/about",
+    ):
         response = client.get(path)
         assert response.status_code == 200, path
         assert "Not financial advice" in response.text
