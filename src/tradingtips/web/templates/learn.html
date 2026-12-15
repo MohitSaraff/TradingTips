@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Learn</h1>
+    <p class="muted">The ideas behind every number on this site, in plain language.</p>
+  </div>
+</div>
+<div class="prose">
+  <section class="panel">
+    <h2 style="margin-top:0">How a swing setup works</h2>
+    <ol>
+      <li><strong>Check the market.</strong> The rules only look for setups when the Nifty 50 is above its 50-day average. Most stocks fall when the market falls.</li>
+      <li><strong>Check the stock's trend.</strong> The price must be above its 50-day average, and the 50-day above the 200-day. That is an uptrend.</li>
+      <li><strong>Find the levels.</strong> Resistance is the highest high of the last 20 days; support is the lowest low. Prices often pause at these levels.</li>
+      <li><strong>Wait for a trigger.</strong> A <em>breakout</em> closes above resistance on at least 1.5× usual volume. A <em>near breakout</em> sits within 2% under resistance after a quiet, narrow range. A <em>pullback</em> dips to the 20-day average and then closes above the previous day's high.</li>
+      <li><strong>Plan the exit before entering.</strong> The stop-loss goes just below support (or 1.5× the average daily range). The target is 3× the risk above entry. If neither is hit in 20 trading days, the trade ends.</li>
+    </ol>
+  </section>
+  <section class="panel">
+    <h2 style="margin-top:0">Why most setups fail and it can still add up</h2>
+    <p>With a 3:1 target, a trade loses 1 unit at the stop and gains 3 at the target. Four trades with one winner break even before costs. In the replays, only a small share of setups reach the target and many hit the stop; most of the result comes from trades that end at the time limit. Check the <a href="/track-record">track record</a> before trusting any rule.</p>
+  </section>
+  <section class="panel">
+    <h2 style="margin-top:0">Position-size calculator</h2>
+    <p class="small muted">Size every trade so that hitting the stop-loss costs a small, fixed share of your capital, often 1%.</p>
+    <div id="sizer"></div>
+  </section>
+  <h2>Glossary</h2>
+</div>
+<div class="concepts">
+  {% for name, text in concepts %}
+  <div class="panel"><h3>{{ name }}</h3><p class="small">{{ text }}</p></div>
+  {% endfor %}
+</div>
+{% endblock %}
+{% block script %}
+<script>TT.sizer(document.getElementById("sizer"), { entry: 1000, stop: 960 });</script>
+{% endblock %}

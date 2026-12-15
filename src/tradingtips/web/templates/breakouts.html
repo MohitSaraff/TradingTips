@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Breaking out now</h1>
+    <p class="muted">Stocks in an uptrend trading above their 20-day high during today's session, on prices about 15 minutes old.</p>
+  </div>
+  <button class="btn" id="refresh">Refresh</button>
+</div>
+<div class="note"><strong>Nothing here is confirmed.</strong> The breakout rule needs a <em>close</em> above resistance on heavy volume. A stock above resistance at 11:00 can close back below it. "Volume pace" projects today's volume so far to a full day, so it is rough early in the session.</div>
+<section class="panel">
+  <div class="panel-head"><h2>Crossing resistance</h2><span class="small muted" id="cross-count"></span></div>
+  <div id="crossing"><div class="skeleton">Loading…</div></div>
+</section>
+<section class="panel">
+  <div class="panel-head"><h2>Within 2% of resistance</h2><span class="small muted" id="near-count"></span></div>
+  <div id="approaching"></div>
+</section>
+{% endblock %}
+{% block script %}
+<script>
+const { fmt, tone, esc, stockUrl } = TT;
+const columns = (crossing) => [
+  { key: "symbol", label: "Stock", render: (r) => `<a href="${stockUrl(r.symbol)}">${esc(r.symbol)}</a> <span class="small muted">${r.universe === "nifty50" ? "Nifty 50" : "Midcap"}</span>` },
+  { key: "price", label: "Price", num: true, render: (r) => fmt.price(r.price) },
+  { key: "change", label: "Today", num: true, render: (r) => `<span class="${tone(r.change)}">${fmt.signed(r.change)}</span>` },
+  { key: "next_resistance", label: "Resistance", num: true, render: (r) => fmt.price(r.next_resistance) },
+  { key: "above_resistance", label: crossing ? "Above it" : "Gap", num: true, render: (r) => fmt.signed(r.above_resistance) },
+  { key: "volume_pace", label: "Volume pace", num: true, render: (r) => `<span class="${r.volume_pace >= 1.5 ? "up" : ""}">${fmt.x(r.volume_pace)}</span>` },
+  { key: "day_high", label: "Day range", num: true, render: (r) => `${fmt.price(r.day_low)} – ${fmt.price(r.day_high)}` },
+  { key: "support", label: "Support", num: true, render: (r) => fmt.price(r.support) },
+  { key: "time", label: "As of", num: true, render: (r) => esc(r.time) },
+];
+let tables = null;
+function render(d) {
+  const empty = d.status.market_open ? "None right now." : `The market is closed. This list fills during market hours, 9:15–15:30 IST. Breakouts confirmed at the last close are in the <a href="/screener?setup=breakout">screener</a>.`;
+  document.getElementById("cross-count").textContent = d.crossing.length + " stocks";
+  document.getElementById("near-count").textContent = d.approaching.length + " stocks";
+  if (!tables) {
+    tables = [
+      TT.table(document.getElementById("crossing"), columns(true), d.crossing, { sortKey: "volume_pace", tall: true, empty }),
+      TT.table(document.getElementById("approaching"), columns(false), d.approaching, { sortKey: "above_resistance", empty }),
+    ];
+  } else {
+    tables[0].update(d.crossing);
+    tables[1].update(d.approaching);
+  }
+}
+const refresh = () => TT.load("/api/live", tables ? null : document.getElementById("crossing"), render);
+document.getElementById("refresh").addEventListener("click", refresh);
+refresh();
+setInterval(refresh, 60000);
+</script>
+{% endblock %}

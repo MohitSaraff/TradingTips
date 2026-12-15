@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="prose">
+  <h1>About TradingTips</h1>
+  <p class="muted">An educational research tool for people learning how swing traders read Indian stocks.</p>
+  <h2>What it does</h2>
+  <ul>
+    <li>Scans the Nifty 50 and Nifty Midcap 150 after each close with fixed, published rules.</li>
+    <li>Shows delayed prices during market hours (about 15 minutes behind) against the levels from the last close.</li>
+    <li>Replays every past signal, so you can see how often the rules worked.</li>
+  </ul>
+  <h2>What it does not do</h2>
+  <ul>
+    <li>It does not know your finances, goals or risk tolerance, and it does not give personal advice.</li>
+    <li>It does not predict prices. The rules react to moves that have already happened.</li>
+    <li>It does not use AI to pick stocks, and it never places orders.</li>
+  </ul>
+  <h2>The rules in use</h2>
+  <table class="panel" style="padding:0">
+    <tbody>
+      <tr><td>Stocks</td><td>{% for u in settings.universes %}{{ {"nifty50": "Nifty 50", "midcap150": "Nifty Midcap 150"}.get(u, u) }}{% if not loop.last %}, {% endif %}{% endfor %}</td></tr>
+      <tr><td>Market filter</td><td>Nifty 50 above its 50-day average</td></tr>
+      <tr><td>Setups</td><td>{% for s in settings.setups %}{{ labels[s] }}{% if not loop.last %}, {% endif %}{% endfor %}</td></tr>
+      <tr><td>Reward to risk</td><td>{{ settings.reward_to_risk }} : 1</td></tr>
+      <tr><td>Stop-loss distance allowed</td><td>{{ settings.min_risk_pct }}% to {{ settings.max_risk_pct }}%</td></tr>
+      <tr><td>Time limit</td><td>{{ settings.max_hold_days }} trading days</td></tr>
+      <tr><td>Costs in replays</td><td>{{ settings.cost_pct }}% per trade</td></tr>
+      <tr><td>Replay stake</td><td>₹{{ "{:,}".format(stake) }} per trade</td></tr>
+    </tbody>
+  </table>
+  <h2>Data</h2>
+  <p>Prices, company figures and headlines come from Yahoo Finance and can be late, missing or wrong. Always check a price with your broker before acting on it.</p>
+  <h2>Important</h2>
+  <p>{{ disclaimer }}</p>
+</div>
+{% endblock %}

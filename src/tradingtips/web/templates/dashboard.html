@@ -1,0 +1,147 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Swing setups</h1>
+    <p class="muted">Stocks in the Nifty 50 and Nifty Midcap 150 that match fixed breakout, near-breakout or pullback rules at the latest close.</p>
+  </div>
+</div>
+<div id="band" class="band"><div class="stat"><div class="label">Loading</div><div class="value">…</div></div></div>
+<div id="market-note"></div>
+<div class="panel-head"><h2>Top setups</h2><a href="/screener?setup=any" class="small">All setups in the screener →</a></div>
+<div id="cards" class="cards"><div class="skeleton">Loading market data…</div></div>
+<div class="grid cols-2" style="margin-top:18px">
+  <section class="panel">
+    <div class="panel-head"><h2>Crossing resistance today</h2><a href="/breakouts" class="small">Breaking out →</a></div>
+    <div id="live"></div>
+  </section>
+  <section class="panel">
+    <div class="panel-head"><h2>How these rules did</h2><a href="/track-record" class="small">Track record →</a></div>
+    <div id="replay"></div>
+  </section>
+</div>
+{% endblock %}
+{% block script %}
+<script>
+const { fmt, tone, esc, tag, stockUrl, yahooUrl } = TT;
+
+function band(d) {
+  const m = d.market, s = d.scan;
+  const live = m.live;
+  const niftyValue = live ? live.price : m.close;
+  const niftyChange = live ? live.change : m.change;
+  document.getElementById("band").innerHTML = `
+    <div class="stat"><div class="label">Nifty 50${live ? ` · ${live.time} IST` : ""}</div>
+      <div class="value">${m.available ? fmt.num(niftyValue, 2) : "–"}</div>
+      <div class="sub ${tone(niftyChange)}">${fmt.signed(niftyChange, 2)} ${live ? "today" : "on " + fmt.dateShort(m.date)}</div></div>
+    <div class="stat"><div class="label">Market filter</div>
+      <div class="value ${m.up ? "up" : "down"}">${m.up ? "On" : "Off"}</div>
+      <div class="sub">Nifty ${m.up ? "above" : "below"} its 50-day average (${fmt.num(m.sma50, 0)})</div></div>
+    <div class="stat"><div class="label">Setups found</div>
+      <div class="value">${s.setups.length}</div>
+      <div class="sub">${s.counts.breakout} breakout · ${s.counts.near_breakout} near · ${s.counts.pullback} pullback</div></div>
+    <div class="stat"><div class="label">Stocks scanned</div>
+      <div class="value">${s.stocks}</div>
+      <div class="sub">Close of ${fmt.date(s.date)}</div></div>`;
+  document.getElementById("market-note").innerHTML = m.up ? "" :
+    `<div class="note"><strong>The market filter is off.</strong> The Nifty 50 closed below its 50-day average, so the rules show no setups. In past replays, breakouts taken in this state lost money on average.</div>`;
+}
+
+function range(setup, p) {
+  if (!p || !p.live || p.position == null) return "";
+  const pos = Math.min(Math.max(p.position, 0), 1) * 100;
+  return `<div class="range" title="Live price between stop-loss (left) and target (right)">
+    <span class="entry"></span><span class="marker" style="left:${pos}%"></span>
+    <span class="lbl" style="left:0;transform:none">Stop</span><span class="lbl" style="left:25%">Close</span><span class="lbl" style="left:100%;transform:translateX(-100%)">Target</span></div>`;
+}
+
+function card(s) {
+  const p = s.progress || {};
+  const status = p.status === "below_stop" ? `<span class="tag" style="color:var(--down)">Touched stop-loss today</span>`
+    : p.status === "reached_target" ? `<span class="tag" style="color:var(--up)">Touched target today</span>` : "";
+  return `<article class="panel setup-card">
+    <div class="setup-top">
+      <div><a class="sym" href="${stockUrl(s.symbol)}">${esc(s.symbol)}</a> ${tag(s.kind)} ${status}
+        <div class="small muted">${esc(s.reason)}</div></div>
+      <div class="price-big">${p.live ? fmt.price(p.price) : fmt.price(s.close)}
+        <div class="small ${p.live ? tone(p.change) : "muted"}">${p.live ? `${fmt.signed(p.change)} · ${p.time} IST` : "close " + fmt.dateShort(s.date)}</div></div>
+    </div>
+    <div class="levels">
+      <div><div class="k">Resistance</div><div class="v">${fmt.price(s.resistance)}</div></div>
+      <div><div class="k">Support</div><div class="v">${fmt.price(s.support)}</div></div>
+      <div><div class="k">Stop-loss</div><div class="v down">${fmt.price(s.stop)}</div></div>
+      <div><div class="k">Target ${fmt.num(s.reward_to_risk, 0)}:1</div><div class="v up">${fmt.price(s.target)}</div></div>
+    </div>
+    ${range(s, p)}
+    <div class="mini-chart" data-chart="${esc(s.symbol)}"></div>
+    <div class="small muted">Risk ${fmt.pct(s.risk_pct)} · reward ${fmt.pct(s.reward_pct)} · volume ${fmt.x(s.volume_ratio)} usual · max ${s.max_hold_days} trading days ·
+      <a href="${yahooUrl(s.symbol)}" target="_blank" rel="noopener">Yahoo chart</a></div>
+    ${s.news && s.news.length ? `<ul class="news">${s.news.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>` : ""}
+  </article>`;
+}
+
+async function miniChart(el, s) {
+  try {
+    const d = await TT.getJSON("/api/chart/" + encodeURIComponent(s.symbol) + "?days=90");
+    const chart = TT.makeChart(el, { handleScroll: false, handleScale: false, timeScale: { visible: false }, rightPriceScale: { visible: true, borderVisible: false } });
+    const series = chart.addLineSeries({ color: TT.css("--text"), lineWidth: 2, priceLineVisible: false, lastValueVisible: false,
+      autoscaleInfoProvider: (base) => {
+        const r = base();
+        if (r) { r.priceRange.minValue = Math.min(r.priceRange.minValue, s.stop); r.priceRange.maxValue = Math.max(r.priceRange.maxValue, s.target); }
+        return r;
+      } });
+    series.setData(d.candles.map((c) => ({ time: c.time, value: c.close })));
+    TT.priceLine(series, s.resistance, "Res", TT.css("--text-muted"));
+    TT.priceLine(series, s.stop, "Stop", TT.css("--down"));
+    TT.priceLine(series, s.target, "Target", TT.css("--up"));
+    chart.timeScale().fitContent();
+  } catch (_) { el.remove(); }
+}
+
+function liveList(rows, status) {
+  const el = document.getElementById("live");
+  if (!rows.length) {
+    el.innerHTML = `<div class="empty">${status.market_open ? "No stock in an uptrend is above its 20-day high right now." : "Shown during market hours (9:15–15:30 IST), about 15 minutes behind."}</div>`;
+    return;
+  }
+  TT.table(el, [
+    { key: "symbol", label: "Stock", render: (r) => `<a href="${stockUrl(r.symbol)}">${esc(r.symbol)}</a>` },
+    { key: "price", label: "Price", num: true, render: (r) => fmt.price(r.price) },
+    { key: "change", label: "Today", num: true, render: (r) => `<span class="${tone(r.change)}">${fmt.signed(r.change)}</span>` },
+    { key: "above_resistance", label: "Above res.", num: true, render: (r) => fmt.signed(r.above_resistance) },
+    { key: "volume_pace", label: "Vol. pace", num: true, render: (r) => `<span class="${r.heavy_volume ? "up" : ""}">${fmt.x(r.volume_pace)}</span>` },
+  ], rows);
+}
+
+function replay(rows) {
+  const el = document.getElementById("replay");
+  const all = rows.find((r) => r.setup === "all");
+  if (!all || !all.trades) { el.innerHTML = `<div class="empty">No finished trades in the last 6 months.</div>`; return; }
+  el.innerHTML = `<p class="small muted">Every setup the rules found in the last 6 months, bought at the next open with ₹10,000 and held until the stop-loss, target or ${20} trading days. Costs of 0.25% included.</p>`;
+  const div = document.createElement("div");
+  el.appendChild(div);
+  TT.table(div, [
+    { key: "label", label: "Setup" },
+    { key: "trades", label: "Trades", num: true },
+    { key: "hit_target", label: "Target", num: true, render: (r) => fmt.pct(r.hit_target, 0) },
+    { key: "hit_stop", label: "Stop", num: true, render: (r) => fmt.pct(r.hit_stop, 0) },
+    { key: "made_money", label: "Profitable", num: true, render: (r) => fmt.pct(r.made_money, 0) },
+    { key: "avg_return", label: "Avg / trade", num: true, render: (r) => `<span class="${tone(r.avg_return)}">${fmt.signed(r.avg_return, 2)}</span>` },
+  ], rows.filter((r) => r.trades));
+}
+
+function render(d) {
+  band(d);
+  const top = d.scan.setups.filter((s) => s.top);
+  const cards = document.getElementById("cards");
+  cards.innerHTML = top.length ? top.map(card).join("") :
+    `<div class="empty" style="grid-column:1/-1">${d.market.up ? "No stock matched the setup rules at the latest close." : "No setups while the market filter is off."}</div>`;
+  cards.querySelectorAll("[data-chart]").forEach((el) => miniChart(el, top.find((s) => s.symbol === el.dataset.chart)));
+  liveList(d.breakouts, d.status);
+  replay(d.replay);
+}
+
+TT.load("/api/overview", document.getElementById("cards"), render);
+setInterval(() => TT.getJSON("/api/overview").then((d) => { TT.updateStatus(d.status); band(d); liveList(d.breakouts, d.status); }).catch(() => {}), 60000);
+</script>
+{% endblock %}

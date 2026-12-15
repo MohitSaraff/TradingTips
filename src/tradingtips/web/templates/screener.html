@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Screener</h1>
+    <p class="muted">Filter all Nifty 50 and Nifty Midcap 150 stocks on trend, momentum, volume and valuation. Values are from the latest close unless marked live.</p>
+  </div>
+  <button class="btn" id="csv">Download CSV</button>
+</div>
+<form class="panel filters" id="filters" onsubmit="return false">
+  <label class="field">Index
+    <select name="universe"><option value="">Both</option><option value="nifty50">Nifty 50</option><option value="midcap150">Midcap 150</option></select></label>
+  <label class="field">Setup
+    <select name="setup"><option value="">Any or none</option><option value="any">Any setup</option>
+      {% for key, label in labels.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></label>
+  <label class="field">Trend
+    <select name="trend"><option value="">Any</option><option value="up">Uptrend (close &gt; 50-day &gt; 200-day)</option><option value="above200">Above 200-day average</option><option value="below200">Below 200-day average</option></select></label>
+  <label class="field">RSI from<input type="number" name="rsi_min" min="0" max="100" placeholder="0"></label>
+  <label class="field">RSI to<input type="number" name="rsi_max" min="0" max="100" placeholder="100"></label>
+  <label class="field">Within % of 52-week high<input type="number" name="near_high" min="0" placeholder="any"></label>
+  <label class="field">Volume ≥ × usual<input type="number" name="vol" min="0" step="0.1" placeholder="any"></label>
+  <label class="field">P/E up to<input type="number" name="pe_max" min="0" placeholder="any"></label>
+  <label class="field">Sector<select name="sector"><option value="">Any</option></select></label>
+  <label class="field">Search<input type="text" name="q" placeholder="Symbol or name"></label>
+  <button class="btn" type="reset" id="reset">Clear</button>
+</form>
+<p class="small muted" id="count"></p>
+<div id="results"><div class="skeleton">Loading…</div></div>
+{% endblock %}
+{% block script %}
+<script>
+const { fmt, tone, esc, tag, stockUrl } = TT;
+const form = document.getElementById("filters");
+let rows = [], table = null;
+
+function filters() {
+  const f = Object.fromEntries(new FormData(form).entries());
+  const num = (k) => (f[k] === "" || f[k] == null ? null : parseFloat(f[k]));
+  return { ...f, rsi_min: num("rsi_min"), rsi_max: num("rsi_max"), near_high: num("near_high"), vol: num("vol"), pe_max: num("pe_max") };
+}
+function match(r, f) {
+  if (f.universe && r.universe !== f.universe) return false;
+  if (f.setup === "any" && !r.setup) return false;
+  if (f.setup && f.setup !== "any" && r.setup !== f.setup) return false;
+  if (f.trend === "up" && !r.uptrend) return false;
+  if (f.trend === "above200" && !(r.close > r.sma200)) return false;
+  if (f.trend === "below200" && !(r.close < r.sma200)) return false;
+  if (f.rsi_min != null && !(r.rsi >= f.rsi_min)) return false;
+  if (f.rsi_max != null && !(r.rsi <= f.rsi_max)) return false;
+  if (f.near_high != null && !(r.from_high >= -f.near_high / 100)) return false;
+  if (f.vol != null && !(r.volume_ratio >= f.vol)) return false;
+  if (f.pe_max != null && !(r.pe > 0 && r.pe <= f.pe_max)) return false;
+  if (f.sector && r.sector !== f.sector) return false;
+  if (f.q) {
+    const q = f.q.toUpperCase();
+    if (!r.symbol.includes(q) && !(r.name || "").toUpperCase().includes(q)) return false;
+  }
+  return true;
+}
+const columns = [
+  { key: "symbol", label: "Stock", render: (r) => `<a href="${stockUrl(r.symbol)}">${esc(r.symbol)}</a> ${tag(r.setup)}<div class="small muted">${esc(r.name || "")}</div>` },
+  { key: "close", label: "Close", num: true, render: (r) => fmt.price(r.close) },
+  { key: "live", label: "Live", num: true, sort: (r) => (r.live.live ? r.live.change : null), title: "Delayed price today vs the last close",
+    render: (r) => (r.live.live ? `${fmt.price(r.live.price)} <span class="${tone(r.live.change)}">${fmt.signed(r.live.change)}</span>` : "–") },
+  { key: "change", label: "1D", num: true, render: (r) => `<span class="${tone(r.change)}">${fmt.signed(r.change)}</span>` },
+  { key: "change_1m", label: "1M", num: true, render: (r) => `<span class="${tone(r.change_1m)}">${fmt.signed(r.change_1m)}</span>` },
+  { key: "change_1y", label: "1Y", num: true, render: (r) => `<span class="${tone(r.change_1y)}">${fmt.signed(r.change_1y)}</span>` },
+  { key: "from_high", label: "From 52W high", num: true, render: (r) => fmt.signed(r.from_high) },
+  { key: "rsi", label: "RSI", num: true, render: (r) => fmt.num(r.rsi, 0) },
+  { key: "volume_ratio", label: "Volume", num: true, title: "Latest volume vs the 20-day average", render: (r) => fmt.x(r.volume_ratio) },
+  { key: "uptrend", label: "Trend", sort: (r) => (r.uptrend ? 1 : 0), render: (r) => (r.uptrend ? `<span class="up">Up</span>` : r.close > r.sma200 ? "Mixed" : `<span class="down">Down</span>`) },
+  { key: "to_resistance", label: "To resistance", num: true, title: "How far the 20-day high is above the close", render: (r) => fmt.signed(r.to_resistance) },
+  { key: "pe", label: "P/E", num: true, render: (r) => fmt.num(r.pe, 1) },
+  { key: "market_cap", label: "Market cap", num: true, render: (r) => fmt.cap(r.market_cap) },
+  { key: "sector", label: "Sector", render: (r) => esc(r.sector || "–") },
+];
+function apply() {
+  const f = filters();
+  const shown = rows.filter((r) => match(r, f));
+  document.getElementById("count").textContent = `${shown.length} of ${rows.length} stocks`;
+  const params = new URLSearchParams(Object.entries(Object.fromEntries(new FormData(form))).filter(([, v]) => v !== ""));
+  history.replaceState(null, "", params.toString() ? "?" + params : location.pathname);
+  if (!table) table = TT.table(document.getElementById("results"), columns, shown, { sortKey: "change", tall: true, empty: "No stock matches these filters." });
+  else table.update(shown);
+  return shown;
+}
+function render(d) {
+  rows = d.rows;
+  const sectors = [...new Set(rows.map((r) => r.sector).filter(Boolean))].sort();
+  form.sector.insertAdjacentHTML("beforeend", sectors.map((s) => `<option>${esc(s)}</option>`).join(""));
+  for (const [k, v] of new URLSearchParams(location.search)) if (form[k]) form[k].value = v;
+  apply();
+}
+form.addEventListener("input", apply);
+document.getElementById("reset").addEventListener("click", () => setTimeout(apply));
+document.getElementById("csv").addEventListener("click", () => {
+  const shown = rows.filter((r) => match(r, filters()));
+  TT.downloadCSV("screener.csv", ["symbol", "name", "sector", "universe", "setup", "close", "change", "change_1m", "change_1y", "from_high", "rsi", "volume_ratio", "uptrend", "sma50", "sma200", "support", "resistance", "pe", "market_cap"], shown);
+});
+TT.load("/api/screener", document.getElementById("results"), render);
+</script>
+{% endblock %}

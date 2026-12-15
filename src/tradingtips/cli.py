@@ -114,7 +114,26 @@ def build_parser() -> argparse.ArgumentParser:
     swing_backtest.add_argument("--config", help="path to the screener config JSON")
     swing_backtest.add_argument("--csv", help="also save every replayed trade to this CSV file")
     swing_backtest.add_argument("--refresh", action="store_true", help="ignore cached data")
+
+    serve = commands.add_parser("serve", help="run the website (needs the 'web' extra)")
+    serve.add_argument("--host", default="127.0.0.1", help="address to listen on")
+    serve.add_argument("--port", type=int, default=8000, help="port to listen on")
+    serve.add_argument("--config", help="path to the screener config JSON")
     return parser
+
+
+def _serve(settings: Settings, args: argparse.Namespace) -> None:
+    try:
+        import uvicorn
+
+        from tradingtips.web.app import create_app
+        from tradingtips.web.service import Service
+    except ImportError as exc:
+        raise RuntimeError(
+            f"The website needs extra packages ({exc.name}): pip install -e '.[web]'"
+        ) from exc
+    service = Service(settings.cache_db, args.config or settings.config_path)
+    uvicorn.run(create_app(service), host=args.host, port=args.port, log_level="info")
 
 
 class _WrittenDigest:
@@ -185,6 +204,13 @@ def main(argv: list[str] | None = None) -> int:
     logging.getLogger("yfinance").setLevel(logging.CRITICAL)
     load_dotenv()
     settings = Settings.from_env()
+    if args.command == "serve":
+        try:
+            _serve(settings, args)
+        except RuntimeError as exc:
+            log.error("%s", exc)
+            return 1
+        return 0
     cache = Cache(settings.cache_db)
     market = MarketData(cache)
     ledger = Ledger(settings.ledger_path)
