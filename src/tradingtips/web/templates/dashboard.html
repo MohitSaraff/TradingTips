@@ -55,16 +55,23 @@ function range(setup, p) {
     <span class="lbl" style="left:0;transform:none">Stop</span><span class="lbl" style="left:25%">Close</span><span class="lbl" style="left:100%;transform:translateX(-100%)">Target</span></div>`;
 }
 
+function status(p) {
+  return p.status === "below_stop" ? `<span class="tag" style="color:var(--down)">Touched stop-loss today</span>`
+    : p.status === "reached_target" ? `<span class="tag" style="color:var(--up)">Touched target today</span>` : "";
+}
+
+function price(s, p) {
+  return `${p.live ? fmt.price(p.price) : fmt.price(s.close)}
+    <div class="small ${p.live ? tone(p.change) : "muted"}">${p.live ? `${fmt.signed(p.change)} · ${p.time} IST` : "close " + fmt.dateShort(s.date)}</div>`;
+}
+
 function card(s) {
   const p = s.progress || {};
-  const status = p.status === "below_stop" ? `<span class="tag" style="color:var(--down)">Touched stop-loss today</span>`
-    : p.status === "reached_target" ? `<span class="tag" style="color:var(--up)">Touched target today</span>` : "";
-  return `<article class="panel setup-card">
+  return `<article class="panel setup-card" data-setup="${esc(s.symbol)}">
     <div class="setup-top">
-      <div><a class="sym" href="${stockUrl(s.symbol)}">${esc(s.symbol)}</a> ${tag(s.kind)} ${status}
+      <div><a class="sym" href="${stockUrl(s.symbol)}">${esc(s.symbol)}</a> ${tag(s.kind)} <span data-part="status">${status(p)}</span>
         <div class="small muted">${esc(s.reason)}</div></div>
-      <div class="price-big">${p.live ? fmt.price(p.price) : fmt.price(s.close)}
-        <div class="small ${p.live ? tone(p.change) : "muted"}">${p.live ? `${fmt.signed(p.change)} · ${p.time} IST` : "close " + fmt.dateShort(s.date)}</div></div>
+      <div class="price-big" data-part="price">${price(s, p)}</div>
     </div>
     <div class="levels">
       <div><div class="k">Resistance</div><div class="v">${fmt.price(s.resistance)}</div></div>
@@ -72,7 +79,7 @@ function card(s) {
       <div><div class="k">Stop-loss</div><div class="v down">${fmt.price(s.stop)}</div></div>
       <div><div class="k">Target ${fmt.num(s.reward_to_risk, 0)}:1</div><div class="v up">${fmt.price(s.target)}</div></div>
     </div>
-    ${range(s, p)}
+    <div data-part="range">${range(s, p)}</div>
     <div class="mini-chart" data-chart="${esc(s.symbol)}"></div>
     <div class="small muted">Risk ${fmt.pct(s.risk_pct)} · reward ${fmt.pct(s.reward_pct)} · volume ${fmt.x(s.volume_ratio)} usual · max ${s.max_hold_days} trading days ·
       <a href="${yahooUrl(s.symbol)}" target="_blank" rel="noopener">Yahoo chart</a></div>
@@ -141,7 +148,23 @@ function render(d) {
   replay(d.replay);
 }
 
-TT.load("/api/overview", document.getElementById("cards"), render);
-setInterval(() => TT.getJSON("/api/overview").then((d) => { TT.updateStatus(d.status); band(d); liveList(d.breakouts, d.status); }).catch(() => {}), 60000);
+let shownDate = null;
+function refresh(d) {
+  TT.updateStatus(d.status);
+  if (d.scan.date !== shownDate) { shownDate = d.scan.date; render(d); return; }
+  band(d);
+  liveList(d.breakouts, d.status);
+  for (const s of d.scan.setups.filter((x) => x.top)) {
+    const el = document.querySelector(`[data-setup="${CSS.escape(s.symbol)}"]`);
+    if (!el) continue;
+    const p = s.progress || {};
+    el.querySelector('[data-part="status"]').innerHTML = status(p);
+    el.querySelector('[data-part="price"]').innerHTML = price(s, p);
+    el.querySelector('[data-part="range"]').innerHTML = range(s, p);
+  }
+}
+
+TT.load("/api/overview", document.getElementById("cards"), (d) => { shownDate = d.scan.date; render(d); });
+setInterval(() => TT.getJSON("/api/overview").then(refresh).catch(() => {}), 60000);
 </script>
 {% endblock %}
