@@ -222,6 +222,27 @@ password). The site gets a `https://<name>.onrender.com` address, and a custom d
 added under the service's **Settings > Custom Domains**. On the free plan the site sleeps after
 15 minutes without visits; the next visit takes about a minute to start and then reloads prices.
 
+### Android app
+
+`android/` is a native Kotlin / Jetpack Compose app with the same pages and design as the
+website: dashboard, breaking out, screener with search, stock page (interactive candlestick chart
+with averages, volume, levels, past signals and a Nifty comparison; key numbers, headlines and a
+position-size calculator), track record, long-term, learn and about, in light and dark themes. It
+reads the website's JSON APIs, so the app and the site always show the same numbers and the rules
+live only in Python. It places no orders and has no broker connection.
+
+```bash
+cd android
+./gradlew assembleDebug            # app/build/outputs/apk/debug/app-debug.apk
+./gradlew testDebugUnitTest
+./gradlew assembleDebug -PapiBaseUrl=http://10.0.2.2:8000   # use a local server from the emulator
+```
+
+It needs JDK 17 and the Android SDK (API 35). The default server is
+`https://tradingtips.onrender.com`; when it is asleep the app shows a "waking up" message and
+retries on its own. CI builds the debug APK on every pull request that touches `android/`. A Play
+Store release needs a signing key (keep it out of the repo) and the Play finance-app declaration.
+
 ## Project layout
 
 ```
@@ -232,6 +253,7 @@ src/tradingtips/
   notify/      pluggable delivery channels: telegram, email, console
   ledger/      CSV paper-trading ledger and the benchmark report
   web/         the website: FastAPI app, data refresh service, templates and static files
+android/                         native Android app (Kotlin, Jetpack Compose) on the website APIs
   pipeline.py  wires the steps together
   cli.py       the `tradingtips` command
 config/screeners.json            screen configuration
