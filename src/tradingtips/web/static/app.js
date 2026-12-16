@@ -216,7 +216,8 @@ const TT = (() => {
       </div>
       <p class="small muted chart-hint">Move across the chart to read each day. Click a day to measure the move from it, click again to clear. Scroll or pinch to zoom, drag to pan. Dashed lines are support and resistance; arrows are past signals.</p>`;
     const mainEl = root.querySelector("[data-main]"), rsiEl = root.querySelector("[data-rsi]"), legend = root.querySelector("[data-legend]");
-    const up = css("--up"), down = css("--down"), accent = css("--chart");
+    const up = css("--up"), down = css("--down");
+    let accent = css("--chart");
     const chart = makeChart(mainEl, { timeScale: { borderColor: css("--border"), minBarSpacing: 0.1 }, rightPriceScale: { borderColor: css("--border"), minimumWidth: axisWidth, scaleMargins: { top: 0.12, bottom: 0.2 } } });
 
     const vol = chart.addHistogramSeries({ priceScaleId: "vol", priceFormat: { type: "volume" }, lastValueVisible: false, priceLineVisible: false });
@@ -236,6 +237,11 @@ const TT = (() => {
       if (t.outcome !== "open") markers.push({ time: t.exit_date, position: "aboveBar", color: t.return > 0 ? up : down, shape: "arrowDown", text: narrow ? "" : fmt.signed(t.return) });
     }
     markers.sort((a, b) => (a.time < b.time ? -1 : 1));
+    document.addEventListener("tt-theme", () => {
+      accent = css("--chart");
+      for (const m of markers) if (m.shape === "arrowUp") m.color = accent;
+      buildMain();
+    });
 
     let main = null, lines = [];
     const autoscaleInfoProvider = (base) => {
@@ -429,6 +435,7 @@ const TT = (() => {
     try { theme ? localStorage.setItem("tt-theme", theme) : localStorage.removeItem("tt-theme"); } catch (_) {}
     const options = themeOptions();
     for (const chart of charts) chart.applyOptions(options);
+    document.dispatchEvent(new Event("tt-theme"));
   }
   const darkNow = () => document.documentElement.dataset.theme
     ? document.documentElement.dataset.theme === "dark"
