@@ -35,15 +35,24 @@ import com.tradingtips.app.ui.theme.TT
 @Composable
 fun TrackScreen(onStock: (String) -> Unit) {
     var months by rememberSaveable { mutableStateOf(6) }
+    var setup by rememberSaveable { mutableStateOf("all") }
+    var outcome by rememberSaveable { mutableStateOf("all") }
     val loader = rememberLoader("track", months) { Api.trackRecord(months) }
-    LoadBox(loader) { d -> Track(d, months, { months = it }, onStock) }
+    LoadBox(loader) { d -> Track(d, months, { months = it }, setup, { setup = it }, outcome, { outcome = it }, onStock) }
 }
 
 @Composable
-private fun Track(d: TrackRecord, months: Int, onMonths: (Int) -> Unit, onStock: (String) -> Unit) {
+private fun Track(
+    d: TrackRecord,
+    months: Int,
+    onMonths: (Int) -> Unit,
+    setup: String,
+    onSetup: (String) -> Unit,
+    outcome: String,
+    onOutcome: (String) -> Unit,
+    onStock: (String) -> Unit,
+) {
     val c = TT.colors
-    var setup by rememberSaveable { mutableStateOf("all") }
-    var outcome by rememberSaveable { mutableStateOf("all") }
     val all = d.summary.firstOrNull { it.setup == "all" }
     val trades = remember(d, setup, outcome) {
         d.trades.filter { (setup == "all" || it.setup == setup) && (outcome == "all" || it.outcome == outcome) }.reversed()
@@ -97,12 +106,12 @@ private fun Track(d: TrackRecord, months: Int, onMonths: (Int) -> Unit, onStock:
                 }
             }
             SectionHead("04", "Every trade", trailing = "${trades.size}")
-            ChipRow(listOf("all" to "All setups") + SETUP_LABELS.toList(), setup, { setup = it })
+            ChipRow(listOf("all" to "All setups") + SETUP_LABELS.toList(), setup, onSetup)
             Spacer(Modifier.height(6.dp))
             ChipRow(
                 listOf("all" to "Any result", "target" to "Hit target", "stop" to "Hit stop", "time" to "Time up", "open" to "Still open"),
                 outcome,
-                { outcome = it },
+                onOutcome,
             )
             Spacer(Modifier.height(10.dp))
         }
