@@ -66,12 +66,15 @@ fun <T> rememberLoader(
             when {
                 loader.error?.warmingUp == true -> { delay(8_000); loader.load() }
                 current != null && auto(current) -> { delay(everyMs); loader.load() }
-                else -> delay(5_000)
+                else -> { delay(IDLE_RELOAD_MS); loader.load() }
             }
         }
     }
     return loader
 }
+
+/** Closed-market data is re-checked this often, so an open screen notices the next session. */
+private const val IDLE_RELOAD_MS = 5 * 60_000L
 
 /** Small shared caches so moving between tabs doesn't refetch large lists. */
 object Cache {
