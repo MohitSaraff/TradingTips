@@ -212,7 +212,10 @@ def split_download(raw: pd.DataFrame, tickers: list[str]) -> dict[str, pd.DataFr
         if frame.empty:
             continue
         frame = frame.copy()
-        frame.index = pd.to_datetime(frame.index).tz_localize(None)
+        index = pd.to_datetime(frame.index)
+        if index.tz is not None:
+            index = index.tz_convert(IST)
+        frame.index = index.tz_localize(None)
         frames[ticker] = frame
     return frames
 

@@ -155,3 +155,12 @@ def test_partial_intraday_session_is_not_used_as_a_daily_close():
         index=hours,
     )
     assert daily_from_intraday(hourly).empty
+
+
+def test_split_download_converts_timestamps_to_ist():
+    index = pd.DatetimeIndex(["2025-01-31 09:45"], tz="UTC")
+    raw = pd.DataFrame(
+        {"Open": [1.0], "High": [1.0], "Low": [1.0], "Close": [1.0], "Volume": [1.0]}, index=index
+    )
+    frame = split_download(raw, ["A.NS"])["A.NS"]
+    assert frame.index[0] == pd.Timestamp("2025-01-31 15:15")
