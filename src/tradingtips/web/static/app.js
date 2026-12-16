@@ -164,25 +164,18 @@ const TT = (() => {
     return new Date(t * 1000).toISOString().slice(0, 10);
   }
 
+  /* Wilder RSI computed the same way as the `ta` library used for Key numbers. */
   function rsiSeries(candles, n = 14) {
-    const out = [];
+    const a = 1 / n;
     let gain = 0, loss = 0;
-    for (let i = 0; i < candles.length; i++) {
-      const time = candles[i].time;
-      if (i === 0) { out.push({ time }); continue; }
-      const ch = candles[i].close - candles[i - 1].close;
-      const g = Math.max(ch, 0), l = Math.max(-ch, 0);
-      if (i <= n) {
-        gain += g; loss += l;
-        if (i < n) { out.push({ time }); continue; }
-        gain /= n; loss /= n;
-      } else {
-        gain = (gain * (n - 1) + g) / n;
-        loss = (loss * (n - 1) + l) / n;
-      }
-      out.push({ time, value: loss === 0 ? 100 : 100 - 100 / (1 + gain / loss) });
-    }
-    return out;
+    return candles.map((k, i) => {
+      const ch = i ? k.close - candles[i - 1].close : 0;
+      gain = gain * (1 - a) + Math.max(ch, 0) * a;
+      loss = loss * (1 - a) + Math.max(-ch, 0) * a;
+      if (i === 0) { gain = Math.max(ch, 0); loss = 0; }
+      if (i < n - 1) return { time: k.time };
+      return { time: k.time, value: loss === 0 ? 100 : 100 - 100 / (1 + gain / loss) };
+    });
   }
 
   const AVERAGES = [["sma20", "20-day avg", "#3b82f6"], ["sma50", "50-day avg", "#f59e0b"], ["sma200", "200-day avg", "#a855f7"]];
