@@ -322,7 +322,7 @@ td a:hover { text-decoration: underline; }
   .hero { grid-template-columns: 1fr; gap: 18px; }
   .menu { display: inline-grid; }
   .brand { margin-right: auto; }
-  .nav { display: none; position: fixed; inset: 64px 0 auto 0; height: calc(100vh - 64px); background: var(--bg); flex-direction: column; justify-content: flex-start; padding: 26px 22px; gap: 0; z-index: 50; }
+  .nav { display: none; position: fixed; inset: 64px 0 auto 0; height: calc(100dvh - 64px); overflow-y: auto; overscroll-behavior: contain; background: var(--bg); flex-direction: column; justify-content: flex-start; padding: 26px 22px; gap: 0; z-index: 50; }
   .nav.open { display: flex; animation: rise 0.35s var(--ease); }
   .nav a { font: 400 40px/1.15 var(--serif); padding: 10px 4px; border-radius: 0; border-bottom: 1px solid var(--border); color: var(--text); background: transparent; }
   .nav a::before { display: inline; font-size: 11px; vertical-align: top; margin-right: 10px; }
