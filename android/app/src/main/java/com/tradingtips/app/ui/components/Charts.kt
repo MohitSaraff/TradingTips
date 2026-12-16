@@ -425,10 +425,10 @@ fun EquityCurve(curve: List<Point>, modifier: Modifier = Modifier) {
                 .semantics { contentDescription = "Running result of every replayed trade" }
                 .pointerInput(curve) {
                     detectHorizontalDragGestures(
-                        onDragStart = { o -> cursor = ((o.x / (size.width - AXIS_W)) * (curve.size - 1)).roundToInt().coerceIn(0, curve.lastIndex) },
+                        onDragStart = { o -> if (curve.size > 1) cursor = ((o.x / (size.width - AXIS_W)) * (curve.size - 1)).roundToInt().coerceIn(0, curve.lastIndex) },
                         onDragEnd = { },
                         onHorizontalDrag = { ch, _ ->
-                            cursor = ((ch.position.x / (size.width - AXIS_W)) * (curve.size - 1)).roundToInt().coerceIn(0, curve.lastIndex)
+                            if (curve.size > 1) cursor = ((ch.position.x / (size.width - AXIS_W)) * (curve.size - 1)).roundToInt().coerceIn(0, curve.lastIndex)
                         },
                     )
                 }
