@@ -168,7 +168,7 @@ class Service:
             period="5d",
             interval="60m",
             group_by="ticker",
-            auto_adjust=False,
+            auto_adjust=True,
             progress=False,
             threads=True,
         )
