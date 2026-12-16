@@ -317,7 +317,7 @@ const TT = (() => {
       if (state.rsi) parts.push(`<span>RSI <b>${fmt.num(rsiAt.get(k.time), 0)}</b></span>`);
       if (state.compare) {
         const r = chart.timeScale().getVisibleLogicalRange();
-        const first = c[Math.max(0, Math.ceil(r ? r.from : 0))];
+        const first = c[Math.min(c.length - 1, Math.max(0, Math.floor(r ? r.from : 0)))];
         const stockMove = k.close / first.close - 1;
         const niftyFirst = benchAt.get(first.time), niftyNow = benchAt.get(k.time);
         const niftyMove = niftyFirst && niftyNow ? niftyNow / niftyFirst - 1 : null;
