@@ -172,7 +172,6 @@ const TT = (() => {
       const ch = i ? k.close - candles[i - 1].close : 0;
       gain = gain * (1 - a) + Math.max(ch, 0) * a;
       loss = loss * (1 - a) + Math.max(-ch, 0) * a;
-      if (i === 0) { gain = Math.max(ch, 0); loss = 0; }
       if (i < n - 1) return { time: k.time };
       return { time: k.time, value: loss === 0 ? 100 : 100 - 100 / (1 + gain / loss) };
     });
