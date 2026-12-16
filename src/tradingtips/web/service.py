@@ -282,6 +282,14 @@ class Service:
         frame = state.prices.get(ticker) if state else None
         return candles(frame) if frame is not None else None
 
+    def benchmark_chart(self, days: int = 520) -> list[dict[str, Any]]:
+        """Nifty 50 closes for comparing a stock's chart with the market."""
+        state = self.daily
+        if state is None or state.benchmark is None:
+            return []
+        closes = state.benchmark["Close"].dropna().tail(days)
+        return clean([{"time": t.strftime("%Y-%m-%d"), "value": v} for t, v in closes.items()])
+
     def news(self, ticker: str, limit: int = 6) -> list[str]:
         try:
             with self.market() as market:

@@ -347,7 +347,7 @@ def trades_records(trades: pd.DataFrame) -> list[dict[str, Any]]:
     return clean(records)
 
 
-def candles(frame: pd.DataFrame, days: int = 400) -> dict[str, list[dict[str, Any]]]:
+def candles(frame: pd.DataFrame, days: int = 520) -> dict[str, list[dict[str, Any]]]:
     """Daily candles, volume and moving averages for the chart."""
     prices = frame.dropna(subset=["Open", "High", "Low", "Close"])
     close = prices["Close"]

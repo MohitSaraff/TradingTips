@@ -207,6 +207,7 @@ def test_screener_stock_chart_and_track_record(client):
     assert stock["setup"]["kind"] == "breakout"
     assert stock["news"] == ["A headline"] and stock["fundamentals"]["name"] == "X Ltd"
     assert len(stock["chart"]["candles"]) > 200
+    assert len(stock["benchmark"]) == len(stock["chart"]["candles"])
     assert len(client.get("/api/chart/X?days=30").json()["candles"]) == 30
     assert client.get("/api/stock/NOPE").status_code == 404
     record = client.get("/api/track-record?months=3").json()

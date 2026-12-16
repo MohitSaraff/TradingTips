@@ -11,7 +11,7 @@
 <div class="band" id="band"></div>
 <div class="grid cols-2">
   <section class="panel"><h2>Results by setup</h2><div id="summary"></div></section>
-  <section class="panel"><h2>Running profit from finished trades</h2><div id="curve" class="chart-mid"></div></section>
+  <section class="panel"><div class="panel-head"><h2>Running profit from finished trades</h2><span class="small muted" id="curve-legend"></span></div><div id="curve" class="chart-mid"></div></section>
 </div>
 <section class="panel">
   <div class="panel-head">
@@ -72,7 +72,16 @@ function render(d) {
     curveChart = TT.makeChart(document.getElementById("curve"), { localization: { priceFormatter: (p) => fmt.rupees(p) } });
     curveSeries = curveChart.addBaselineSeries({ baseValue: { type: "price", price: 0 }, topLineColor: TT.css("--up"), bottomLineColor: TT.css("--down"),
       topFillColor1: TT.css("--up") + "33", topFillColor2: TT.css("--up") + "05", bottomFillColor1: TT.css("--down") + "05", bottomFillColor2: TT.css("--down") + "33" });
+    const legend = document.getElementById("curve-legend");
+    curveChart.subscribeCrosshairMove((p) => {
+      const v = p.time && p.seriesData.get(curveSeries);
+      const last = current.curve[current.curve.length - 1];
+      const point = v ? { time: TT.timeKey(p.time), value: v.value } : last;
+      legend.innerHTML = point ? `${fmt.date(point.time)}: <span class="${tone(point.value)}">${fmt.rupees(point.value)}</span>` : "";
+    });
   }
+  const lastPoint = d.curve[d.curve.length - 1];
+  document.getElementById("curve-legend").innerHTML = lastPoint ? `${fmt.date(lastPoint.time)}: <span class="${tone(lastPoint.value)}">${fmt.rupees(lastPoint.value)}</span>` : "";
   curveSeries.setData(d.curve);
   curveChart.timeScale().fitContent();
   if (!tradesTable) tradesTable = TT.table(document.getElementById("trades"), columns, filtered(), { sortKey: "entry_date", tall: true, empty: "No trades match." });

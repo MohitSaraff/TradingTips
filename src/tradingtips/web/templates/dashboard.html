@@ -81,7 +81,7 @@ function card(s) {
       <div><div class="k">Target ${fmt.num(s.reward_to_risk, 0)}:1</div><div class="v up">${fmt.price(s.target)}</div></div>
     </div>
     <div data-part="range">${range(s, p)}</div>
-    <div class="mini-chart" data-chart="${esc(s.symbol)}"></div>
+    <div class="mini-chart" data-chart="${esc(s.symbol)}" title="Open the full chart"></div>
     <div class="small muted">Risk ${fmt.pct(s.risk_pct)} · reward ${fmt.pct(s.reward_pct)} · volume ${fmt.x(s.volume_ratio)} usual · max ${s.max_hold_days} trading days ·
       <a href="${yahooUrl(s.symbol)}" target="_blank" rel="noopener">Yahoo chart</a></div>
     ${s.news && s.news.length ? `<ul class="news">${s.news.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>` : ""}
@@ -91,18 +91,18 @@ function card(s) {
 async function miniChart(el, s) {
   try {
     const d = await TT.getJSON("/api/chart/" + encodeURIComponent(s.symbol) + "?days=90");
-    const chart = TT.makeChart(el, { handleScroll: false, handleScale: false, timeScale: { visible: false }, rightPriceScale: { visible: true, borderVisible: false } });
-    const series = chart.addLineSeries({ color: TT.css("--text"), lineWidth: 2, priceLineVisible: false, lastValueVisible: false,
-      autoscaleInfoProvider: (base) => {
+    const { series } = TT.sparkChart(el, d.candles.map((c) => ({ time: c.time, value: c.close })), {
+      href: stockUrl(s.symbol),
+      label: "3 months ",
+      autoscale: (base) => {
         const r = base();
         if (r) { r.priceRange.minValue = Math.min(r.priceRange.minValue, s.stop); r.priceRange.maxValue = Math.max(r.priceRange.maxValue, s.target); }
         return r;
-      } });
-    series.setData(d.candles.map((c) => ({ time: c.time, value: c.close })));
+      },
+    });
     TT.priceLine(series, s.resistance, "Res", TT.css("--text-muted"));
     TT.priceLine(series, s.stop, "Stop", TT.css("--down"));
     TT.priceLine(series, s.target, "Target", TT.css("--up"));
-    chart.timeScale().fitContent();
   } catch (_) { el.remove(); }
 }
 
@@ -140,6 +140,7 @@ function replay(rows) {
 
 function render(d) {
   band(d);
+  for (const s of d.scan.setups) lastPrice[s.symbol] = (s.progress || {}).price;
   const top = d.scan.setups.filter((s) => s.top);
   const cards = document.getElementById("cards");
   cards.innerHTML = top.length ? top.map(card).join("") :
@@ -150,6 +151,7 @@ function render(d) {
 }
 
 let shownDate = null;
+const lastPrice = {};
 function refresh(d) {
   TT.updateStatus(d.status);
   if (d.scan.date !== shownDate) { shownDate = d.scan.date; render(d); return; }
@@ -160,7 +162,10 @@ function refresh(d) {
     if (!el) continue;
     const p = s.progress || {};
     el.querySelector('[data-part="status"]').innerHTML = status(p);
-    el.querySelector('[data-part="price"]').innerHTML = price(s, p);
+    const priceEl = el.querySelector('[data-part="price"]');
+    priceEl.innerHTML = price(s, p);
+    TT.flash(priceEl, lastPrice[s.symbol], p.price);
+    lastPrice[s.symbol] = p.price;
     el.querySelector('[data-part="range"]').innerHTML = range(s, p);
   }
 }
