@@ -1,5 +1,6 @@
 package com.tradingtips.app.ui.screens
 
+import java.util.Locale
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -272,8 +273,8 @@ fun Sizer(entry: Double?, stop: Double?) {
     val c = TT.colors
     var capital by rememberSaveable { mutableStateOf("100000") }
     var risk by rememberSaveable { mutableStateOf("1") }
-    var entryText by rememberSaveable(entry) { mutableStateOf(entry?.let { "%.2f".format(it) } ?: "") }
-    var stopText by rememberSaveable(stop) { mutableStateOf(stop?.let { "%.2f".format(it) } ?: "") }
+    var entryText by rememberSaveable(entry) { mutableStateOf(entry?.let { String.format(Locale.US, "%.2f", it) } ?: "") }
+    var stopText by rememberSaveable(stop) { mutableStateOf(stop?.let { String.format(Locale.US, "%.2f", it) } ?: "") }
     var rr by rememberSaveable { mutableStateOf("3") }
     Text(
         "Size every trade so that hitting the stop-loss costs a small, fixed share of your capital, often 1%.",
@@ -314,7 +315,7 @@ private fun NumField(label: String, value: String, onChange: (String) -> Unit, m
     val c = TT.colors
     OutlinedTextField(
         value = value,
-        onValueChange = { v -> onChange(v.filter { it.isDigit() || it == '.' }) },
+        onValueChange = { v -> onChange(v.replace(',', '.').filter { it.isDigit() || it == '.' }) },
         label = { Text(label) },
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
