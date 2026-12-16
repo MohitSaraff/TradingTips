@@ -196,7 +196,10 @@ private fun App(dark: Boolean, onToggleTheme: () -> Unit) {
 
 private fun NavHostController.navigateTab(route: String) {
     if (route == "today") {
-        popBackStack("today", inclusive = false)
+        navigate("today") {
+            popUpTo("today") { saveState = true }
+            launchSingleTop = true
+        }
         return
     }
     navigate(route) {
