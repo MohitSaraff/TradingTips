@@ -114,3 +114,53 @@ def test_saving_prices_replaces_the_previous_history():
     cache.save_prices("X.NS", make_prices([30.0, 40.0]))
 
     assert list(cache.load_prices("X.NS")["Close"]) == [30.0, 40.0]
+
+
+def test_missing_daily_sessions_are_rebuilt_from_hourly_bars():
+    from tradingtips.data.market import daily_from_intraday, fill_missing_sessions
+
+    hours = pd.to_datetime(["2025-01-31 09:15", "2025-01-31 12:15", "2025-01-31 15:15"])
+    hourly = pd.DataFrame(
+        {
+            "Open": [10.0, 11.0, 12.0],
+            "High": [11.0, 13.0, 12.5],
+            "Low": [9.5, 10.5, 11.5],
+            "Close": [11.0, 12.0, 12.25],
+            "Volume": [100.0, 200.0, 300.0],
+        },
+        index=hours,
+    )
+    rebuilt = daily_from_intraday(hourly)
+    assert rebuilt.loc["2025-01-31"].tolist() == [10.0, 13.0, 9.5, 12.25, 600.0]
+
+    daily = make_prices([1, 2, 3], end="2025-01-30")
+    filled = fill_missing_sessions(daily, rebuilt)
+    assert filled.index[-1] == pd.Timestamp("2025-01-31") and filled["Close"].iloc[-1] == 12.25
+    assert fill_missing_sessions(filled, rebuilt).equals(filled)
+    assert fill_missing_sessions(daily, rebuilt.iloc[:0]).equals(daily)
+
+
+def test_partial_intraday_session_is_not_used_as_a_daily_close():
+    from tradingtips.data.market import daily_from_intraday
+
+    hours = pd.to_datetime(["2025-01-31 09:15", "2025-01-31 14:15"])
+    hourly = pd.DataFrame(
+        {
+            "Open": [10.0, 11.0],
+            "High": [11.0, 12.0],
+            "Low": [9.0, 10.0],
+            "Close": [11.0, 11.5],
+            "Volume": [100.0, 200.0],
+        },
+        index=hours,
+    )
+    assert daily_from_intraday(hourly).empty
+
+
+def test_split_download_converts_timestamps_to_ist():
+    index = pd.DatetimeIndex(["2025-01-31 09:45"], tz="UTC")
+    raw = pd.DataFrame(
+        {"Open": [1.0], "High": [1.0], "Low": [1.0], "Close": [1.0], "Volume": [1.0]}, index=index
+    )
+    frame = split_download(raw, ["A.NS"])["A.NS"]
+    assert frame.index[0] == pd.Timestamp("2025-01-31 15:15")

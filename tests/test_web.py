@@ -106,6 +106,20 @@ def test_setup_progress_flags_a_touched_stop():
     p = setup_progress(setup, quote(100, low=94))
     assert p["status"] == "below_stop" and p["position"] == pytest.approx(0.25)
     assert setup_progress(setup, quote(110, high=116))["status"] == "reached_target"
+    near = {**setup, "kind": "near_breakout", "resistance": 104.0}
+    assert setup_progress(near, quote(105))["status"] == "above_resistance"
+    assert setup_progress({**near, "kind": "breakout"}, quote(105))["status"] == "watching"
+
+
+def test_live_change_uses_the_session_before_the_quote_when_daily_data_lags():
+    snap = {"date": "2025-01-30", "close": 100.0, "resistance": 103.0, "next_resistance": 103.0}
+    snap.update(usual_volume=1e6, uptrend=True)
+    lagging = {**quote(106), "prev_session": "2025-01-31", "prev_close": 104.0}
+    row = live_row(snap, lagging)
+    assert row["prev_close"] == 104.0 and row["change"] == pytest.approx(106 / 104 - 1)
+    assert breakouts_now({"X.NS": snap}, {"X.NS": lagging})["crossing"] == []
+    current = {**quote(106), "prev_session": "2025-01-30", "prev_close": 99.0}
+    assert live_row(snap, current)["change"] == pytest.approx(0.06)  # official close preferred
 
 
 def test_summarise_intraday_and_market_hours():
@@ -218,3 +232,18 @@ def test_site_password(tmp_path):
     assert client.get("/", headers={"Authorization": "Basic !!"}).status_code == 401
     assert client.get("/", headers={"Authorization": b"Basic \xc3\xa9"}).status_code == 401
     assert client.get("/", auth=("anyone", "pw")).status_code == 200
+
+
+def test_daily_refresh_due_when_the_previous_session_is_missing(tmp_path, monkeypatch):
+    import tradingtips.web.service as service_module
+
+    service = Service(tmp_path / "cache.sqlite")
+    prices = breakout_prices()  # last close Friday 31 Jan 2025
+    service.load({"X.NS": prices}, rising_market(len(prices)))
+    service._jobs["daily"] = service.daily.loaded_at
+    later = service.daily.loaded_at + 2 * 3600
+    monkeypatch.setattr(service_module.clock, "time", lambda: later)
+    monday_morning = datetime(2025, 2, 3, 11, 0, tzinfo=IST)
+    tuesday_morning = datetime(2025, 2, 4, 11, 0, tzinfo=IST)
+    assert not service.daily_due(monday_morning)  # Friday's close is the latest finished one
+    assert service.daily_due(tuesday_morning)  # Monday's close is missing

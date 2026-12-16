@@ -57,7 +57,8 @@ function range(setup, p) {
 
 function status(p) {
   return p.status === "below_stop" ? `<span class="tag" style="color:var(--down)">Touched stop-loss today</span>`
-    : p.status === "reached_target" ? `<span class="tag" style="color:var(--up)">Touched target today</span>` : "";
+    : p.status === "reached_target" ? `<span class="tag" style="color:var(--up)">Touched target today</span>`
+    : p.status === "above_resistance" ? `<span class="tag" style="color:var(--up)" title="Based on the delayed price; confirmed only if it closes above resistance">Above resistance now · unconfirmed</span>` : "";
 }
 
 function price(s, p) {

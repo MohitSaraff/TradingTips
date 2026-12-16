@@ -12,7 +12,7 @@ import time as clock
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -20,7 +20,14 @@ import pandas as pd
 
 from tradingtips.config import load_screener_config
 from tradingtips.data import BENCHMARK_TICKER, Cache, MarketData
-from tradingtips.data.market import DAILY_BAR_FINAL_AT, IST, split_download
+from tradingtips.data.market import (
+    DAILY_BAR_FINAL_AT,
+    IST,
+    daily_from_intraday,
+    drop_unfinished_bar,
+    fill_missing_sessions,
+    split_download,
+)
 from tradingtips.data.universe import NIFTY50, NIFTY_MIDCAP150, to_yahoo
 from tradingtips.pipeline import find_candidates, long_term_day, swing_tickers
 from tradingtips.swing import (
@@ -112,7 +119,7 @@ class Service:
         scan = find_setups(prices, benchmark, {**self.settings, "top_n": len(prices)})
         market = market_summary(benchmark)
         state = DailyState(
-            date=scan.date or market.get("date") or "",
+            date=market.get("date") or scan.date or "",
             market=market,
             prices=prices,
             benchmark=benchmark,
@@ -125,6 +132,7 @@ class Service:
     def refresh_daily(self, refresh: bool = False) -> None:
         with self.market() as market:
             prices = market.get_prices([*self.tickers, BENCHMARK_TICKER], refresh=refresh)
+            prices = self.fill_gaps(prices)
             benchmark = prices.pop(BENCHMARK_TICKER, None)
             if not prices:
                 raise RuntimeError("No prices could be downloaded from Yahoo Finance.")
@@ -136,13 +144,46 @@ class Service:
                     setup["news"] = market.get_news(setup["ticker"], limit=SETUP_HEADLINES)
         log.info("Daily data loaded for %d stocks, latest close %s", len(prices), state.date)
 
+    def fill_gaps(self, prices: dict[str, pd.DataFrame]) -> dict[str, pd.DataFrame]:
+        """Rebuild recent sessions missing from Yahoo's daily series out of its hourly bars."""
+        try:
+            rebuilt = self.recent_sessions(list(prices))
+        except Exception:
+            log.warning("Hourly prices unavailable; daily gaps left as they are", exc_info=True)
+            return prices
+        filled = {
+            t: fill_missing_sessions(f, rebuilt.get(t, f.iloc[:0])) for t, f in prices.items()
+        }
+        added = sum(len(filled[t]) - len(prices[t]) for t in prices)
+        if added:
+            log.info("Rebuilt %d missing daily bars from hourly prices", added)
+        return filled
+
+    def recent_sessions(self, tickers: list[str]) -> dict[str, pd.DataFrame]:
+        """The last few finished sessions per ticker, built from hourly bars."""
+        import yfinance as yf
+
+        raw = yf.download(
+            tickers,
+            period="5d",
+            interval="60m",
+            group_by="ticker",
+            auto_adjust=True,
+            progress=False,
+            threads=True,
+        )
+        return {
+            t: drop_unfinished_bar(daily_from_intraday(f))
+            for t, f in split_download(raw, tickers).items()
+        }
+
     def refresh_live(self) -> None:
         import yfinance as yf
 
         tickers = [*self.tickers, BENCHMARK_TICKER]
         raw = yf.download(
             tickers,
-            period="1d",
+            period="5d",
             interval="5m",
             group_by="ticker",
             auto_adjust=False,
@@ -152,10 +193,15 @@ class Service:
         frames = split_download(raw, tickers)
         quotes = {}
         for ticker, frame in frames.items():
-            frame = frame[frame.index.normalize() == frame.index[-1].normalize()]
-            quote = summarise_intraday(frame)
-            if quote:
-                quotes[ticker] = quote
+            day = frame.index.normalize()
+            quote = summarise_intraday(frame[day == day[-1]])
+            if not quote:
+                continue
+            earlier = frame[day < day[-1]]
+            if not earlier.empty:
+                quote["prev_session"] = earlier.index[-1].strftime("%Y-%m-%d")
+                quote["prev_close"] = float(earlier["Close"].iloc[-1])
+            quotes[ticker] = quote
         if not quotes:
             raise RuntimeError("No intraday quotes returned by Yahoo Finance.")
         self.live = LiveState(quotes)
@@ -270,10 +316,14 @@ class Service:
         last_try = self._jobs.get("daily", 0)
         if clock.time() - last_try < 15 * 60:
             return False
-        expected = now.date() if now.time() >= DAILY_BAR_FINAL_AT else None
-        if expected is None or now.weekday() >= 5:
-            return clock.time() - state.loaded_at > 6 * 3600
-        return state.date < expected.isoformat()
+        today = now.date()
+        if now.weekday() < 5 and now.time() >= DAILY_BAR_FINAL_AT:
+            return state.date < today.isoformat()
+        # Before today's close the latest finished session should be the previous weekday
+        # (holidays aside, hence the slower retry).
+        previous = today - timedelta(days={0: 3, 6: 2}.get(today.weekday(), 1))
+        behind = state.date < previous.isoformat() and clock.time() - last_try >= 3600
+        return behind or clock.time() - state.loaded_at > 6 * 3600
 
     def long_term_due(self, now: datetime) -> bool:
         """The long-term screen is a weekly list: rebuilt on the configured days only."""

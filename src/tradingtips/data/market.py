@@ -212,7 +212,10 @@ def split_download(raw: pd.DataFrame, tickers: list[str]) -> dict[str, pd.DataFr
         if frame.empty:
             continue
         frame = frame.copy()
-        frame.index = pd.to_datetime(frame.index).tz_localize(None)
+        index = pd.to_datetime(frame.index)
+        if index.tz is not None:
+            index = index.tz_convert(IST)
+        frame.index = index.tz_localize(None)
         frames[ticker] = frame
     return frames
 
@@ -232,6 +235,35 @@ def drop_unfinished_bar(frame: pd.DataFrame, now: datetime | None = None) -> pd.
     if now.time() >= DAILY_BAR_FINAL_AT:
         return frame
     return frame[frame.index < pd.Timestamp(now.date())]
+
+
+def daily_from_intraday(frame: pd.DataFrame) -> pd.DataFrame:
+    """Daily OHLCV built only from sessions with a final intraday bar."""
+    frame = frame.dropna(subset=["Close"])
+    complete = frame.groupby(frame.index.normalize()).filter(
+        lambda day: day.index[-1].time() >= time(15, 15)
+    )
+    days = complete.groupby(complete.index.normalize())
+    return pd.DataFrame(
+        {
+            "Open": days["Open"].first(),
+            "High": days["High"].max(),
+            "Low": days["Low"].min(),
+            "Close": days["Close"].last(),
+            "Volume": days["Volume"].sum(),
+        },
+        columns=PRICE_COLUMNS,
+    )
+
+
+def fill_missing_sessions(daily: pd.DataFrame, rebuilt: pd.DataFrame) -> pd.DataFrame:
+    """Add sessions missing (or left blank) in Yahoo's daily series, using rebuilt bars."""
+    if daily.empty or rebuilt.empty:
+        return daily
+    extra = rebuilt[(rebuilt.index > daily.index[0]) & ~rebuilt.index.isin(daily.index)]
+    if extra.empty:
+        return daily
+    return pd.concat([daily, extra[daily.columns]]).sort_index()
 
 
 def normalise_fundamentals(info: dict[str, Any]) -> dict[str, Any]:
