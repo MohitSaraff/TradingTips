@@ -244,6 +244,7 @@ def create_app(service: Service, start: bool = True, password: str | None = None
                 "setup": setup,
                 "progress": setup_progress(setup, service.quote(ticker)) if setup else None,
                 "chart": service.stock_chart(ticker),
+                "benchmark": service.benchmark_chart(),
                 "trades": trades_records(trades) if trades is not None else [],
                 "fundamentals": fundamentals,
                 "news": service.news(ticker),

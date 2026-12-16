@@ -9,18 +9,9 @@
 </div>
 <div id="setup"></div>
 <div class="band" id="band"></div>
-<section class="panel">
-  <div class="panel-head">
-    <h2>Daily chart</h2>
-    <div class="seg" id="ranges">
-      <button data-days="66">3M</button><button data-days="130" aria-pressed="true">6M</button><button data-days="260">1Y</button><button data-days="400">All</button>
-    </div>
-  </div>
-  <div class="legend">
-    <span><i style="background:#3b6fd8"></i>20-day average</span><span><i style="background:#d97706"></i>50-day average</span><span><i style="background:#8b5cf6"></i>200-day average</span>
-    <span>Dashed: support and resistance (20-day low and high)</span><span>Arrows: past signals</span>
-  </div>
-  <div id="chart" class="chart-big"></div>
+<section class="panel" id="chart-panel">
+  <div class="panel-head"><h2>Daily chart</h2><span class="small muted" id="chart-note"></span></div>
+  <div id="chart"><div class="skeleton">Loading chart…</div></div>
 </section>
 <div class="grid cols-2" style="margin-top:14px">
   <section class="panel"><h2>Key numbers</h2><dl class="kv" id="numbers"></dl></section>
@@ -40,7 +31,7 @@
 <script>
 const SYMBOL = {{ symbol | tojson }};
 const { fmt, tone, esc, tag } = TT;
-let chart, candleSeries, data;
+let data;
 
 function numbers(d) {
   const s = d.snapshot, f = d.fundamentals || {};
@@ -90,51 +81,9 @@ function header(d) {
 }
 
 function drawChart(d) {
-  const el = document.getElementById("chart");
-  chart = TT.makeChart(el, { rightPriceScale: { scaleMargins: { top: 0.05, bottom: 0.22 } } });
-  candleSeries = chart.addCandlestickSeries({
-    upColor: TT.css("--up"), downColor: TT.css("--down"), borderVisible: false,
-    wickUpColor: TT.css("--up"), wickDownColor: TT.css("--down"),
-    autoscaleInfoProvider: (base) => {
-      const r = base();
-      if (r && d.setup) {
-        r.priceRange.minValue = Math.min(r.priceRange.minValue, d.setup.stop);
-        r.priceRange.maxValue = Math.max(r.priceRange.maxValue, d.setup.target);
-      }
-      return r;
-    },
-  });
-  candleSeries.setData(d.chart.candles);
-  const vol = chart.addHistogramSeries({ priceScaleId: "vol", priceFormat: { type: "volume" }, lastValueVisible: false, priceLineVisible: false });
-  chart.priceScale("vol").applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
-  vol.setData(d.chart.volume.map((v) => ({ time: v.time, value: v.value, color: (v.up ? TT.css("--up") : TT.css("--down")) + "55" })));
-  for (const [key, color] of [["sma20", "#3b6fd8"], ["sma50", "#d97706"], ["sma200", "#8b5cf6"]]) {
-    const s = chart.addLineSeries({ color, lineWidth: 1.5, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
-    s.setData(d.chart[key]);
-  }
-  const snap = d.snapshot;
-  TT.priceLine(candleSeries, snap.next_resistance, "Resistance", TT.css("--text-muted"));
-  TT.priceLine(candleSeries, snap.support, "Support", TT.css("--text-muted"));
-  if (d.setup) {
-    TT.priceLine(candleSeries, d.setup.stop, "Stop-loss", TT.css("--down"), 0);
-    TT.priceLine(candleSeries, d.setup.target, "Target", TT.css("--up"), 0);
-  }
-  if (d.live.live) TT.priceLine(candleSeries, d.live.price, "Live " + d.live.time, TT.css("--accent"), 1);
-  const markers = [];
-  for (const t of d.trades) {
-    markers.push({ time: t.entry_date, position: "belowBar", color: TT.css("--accent"), shape: "arrowUp", text: TT.labels[t.setup] });
-    if (t.outcome !== "open") markers.push({ time: t.exit_date, position: "aboveBar", color: t.return > 0 ? TT.css("--up") : TT.css("--down"), shape: "arrowDown", text: fmt.signed(t.return) });
-  }
-  markers.sort((a, b) => (a.time < b.time ? -1 : 1));
-  candleSeries.setMarkers(markers);
-  setRange(130);
+  document.getElementById("chart-note").textContent = d.live.live ? `Candles are daily closes; the live line is ${d.live.time} IST, about 15 minutes delayed` : "Daily candles up to the latest close";
+  TT.stockChart(document.getElementById("chart"), d);
 }
-function setRange(days) {
-  const c = data.chart.candles;
-  chart.timeScale().setVisibleRange({ from: c[Math.max(0, c.length - days)].time, to: c[c.length - 1].time });
-  document.querySelectorAll("#ranges button").forEach((b) => b.setAttribute("aria-pressed", String(+b.dataset.days === days)));
-}
-document.getElementById("ranges").addEventListener("click", (e) => { if (e.target.dataset.days) setRange(+e.target.dataset.days); });
 
 function trades(d) {
   const closed = d.trades.filter((t) => t.outcome !== "open");

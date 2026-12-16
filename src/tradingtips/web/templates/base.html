@@ -6,6 +6,8 @@
 <title>{{ title }} · TradingTips</title>
 <meta name="description" content="Educational NSE stock research: swing setups, screener and trade replay on 15-minute delayed data.">
 <link rel="icon" href="{{ url_for('static', path='favicon.svg') }}" type="image/svg+xml">
+<meta name="theme-color" content="#0e7a5f">
+<script>try { const t = localStorage.getItem("tt-theme"); if (t) document.documentElement.dataset.theme = t; } catch (_) {}</script>
 <link rel="stylesheet" href="{{ url_for('static', path='style.css') }}">
 </head>
 <body data-page="{{ page }}">
@@ -18,10 +20,11 @@
       {% endfor %}
     </nav>
     <form class="search" action="javascript:void(0)" id="search-form" role="search">
-      <input id="search" list="symbols" placeholder="Search a stock" aria-label="Search a stock" autocomplete="off">
+      <input id="search" list="symbols" placeholder="Search a stock" aria-label="Search a stock" autocomplete="off"><kbd>/</kbd>
       <datalist id="symbols">{% for s in symbols %}<option value="{{ s }}">{% endfor %}</datalist>
     </form>
-    <button class="menu" id="menu" aria-label="Menu" aria-expanded="false">☰</button>
+    <button class="icon-btn" id="theme" type="button" aria-label="Switch light or dark mode">☾</button>
+    <button class="icon-btn menu" id="menu" type="button" aria-label="Menu" aria-expanded="false">☰</button>
   </div>
 </header>
 <div class="ribbon" id="status-ribbon">
@@ -31,6 +34,7 @@
 <main class="wrap">
 {% block content %}{% endblock %}
 </main>
+<button class="icon-btn back-top" id="back-top" type="button" aria-label="Back to top">↑</button>
 <footer class="footer">
   <div class="wrap">
     <p class="disclaimer"><strong>Not financial advice.</strong> {{ disclaimer.removeprefix("⚠️ NOT FINANCIAL ADVICE. ") }}</p>
