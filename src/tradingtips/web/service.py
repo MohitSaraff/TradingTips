@@ -183,7 +183,7 @@ class Service:
         tickers = [*self.tickers, BENCHMARK_TICKER]
         raw = yf.download(
             tickers,
-            period="1d",
+            period="5d",
             interval="5m",
             group_by="ticker",
             auto_adjust=False,
@@ -193,10 +193,15 @@ class Service:
         frames = split_download(raw, tickers)
         quotes = {}
         for ticker, frame in frames.items():
-            frame = frame[frame.index.normalize() == frame.index[-1].normalize()]
-            quote = summarise_intraday(frame)
-            if quote:
-                quotes[ticker] = quote
+            day = frame.index.normalize()
+            quote = summarise_intraday(frame[day == day[-1]])
+            if not quote:
+                continue
+            earlier = frame[day < day[-1]]
+            if not earlier.empty:
+                quote["prev_session"] = earlier.index[-1].strftime("%Y-%m-%d")
+                quote["prev_close"] = float(earlier["Close"].iloc[-1])
+            quotes[ticker] = quote
         if not quotes:
             raise RuntimeError("No intraday quotes returned by Yahoo Finance.")
         self.live = LiveState(quotes)

@@ -106,6 +106,20 @@ def test_setup_progress_flags_a_touched_stop():
     p = setup_progress(setup, quote(100, low=94))
     assert p["status"] == "below_stop" and p["position"] == pytest.approx(0.25)
     assert setup_progress(setup, quote(110, high=116))["status"] == "reached_target"
+    near = {**setup, "kind": "near_breakout", "resistance": 104.0}
+    assert setup_progress(near, quote(105))["status"] == "above_resistance"
+    assert setup_progress({**near, "kind": "breakout"}, quote(105))["status"] == "watching"
+
+
+def test_live_change_uses_the_session_before_the_quote_when_daily_data_lags():
+    snap = {"date": "2025-01-30", "close": 100.0, "resistance": 103.0, "next_resistance": 103.0}
+    snap.update(usual_volume=1e6, uptrend=True)
+    lagging = {**quote(106), "prev_session": "2025-01-31", "prev_close": 104.0}
+    row = live_row(snap, lagging)
+    assert row["prev_close"] == 104.0 and row["change"] == pytest.approx(106 / 104 - 1)
+    assert breakouts_now({"X.NS": snap}, {"X.NS": lagging})["crossing"] == []
+    current = {**quote(106), "prev_session": "2025-01-30", "prev_close": 99.0}
+    assert live_row(snap, current)["change"] == pytest.approx(0.06)  # official close preferred
 
 
 def test_summarise_intraday_and_market_hours():

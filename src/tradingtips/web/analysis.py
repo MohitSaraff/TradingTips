@@ -210,18 +210,27 @@ def volume_pace(quote: dict[str, Any], usual_volume: float | None) -> float | No
     return quote["volume"] / elapsed / usual_volume
 
 
+def previous_close(close: float, close_date: str, quote: dict[str, Any]) -> float:
+    """The close just before the quote's session, even if the daily data is a session behind."""
+    if quote.get("prev_close") and (quote.get("prev_session") or "") > close_date:
+        return quote["prev_close"]
+    return close
+
+
 def live_row(snap: dict[str, Any], quote: dict[str, Any] | None) -> dict[str, Any]:
     """The live price measured against the levels from the last close."""
     if not quote or quote["session"] <= snap["date"]:
         return {"live": False}
     price = quote["price"]
+    prev = previous_close(snap["close"], snap["date"], quote)
     return clean(
         {
             "live": True,
             "price": price,
             "time": quote["time"],
             "session": quote["session"],
-            "change": _pct(price, snap["close"]),
+            "change": _pct(price, prev),
+            "prev_close": prev,
             "day_open": quote.get("open"),
             "day_high": quote.get("high"),
             "day_low": quote.get("low"),
@@ -245,7 +254,7 @@ def breakouts_now(
         resistance = snap.get("next_resistance")
         if not live["live"] or not snap.get("uptrend") or not resistance:
             continue
-        if snap["close"] > snap.get("resistance", resistance):
+        if live["prev_close"] > snap.get("resistance", resistance):
             continue  # broke out at the last close: today is not a fresh breakout
         row = {"ticker": ticker, "symbol": symbol(ticker), **snap, **live}
         pace = live.get("volume_pace") or 0
@@ -269,13 +278,15 @@ def setup_progress(setup: dict[str, Any], quote: dict[str, Any] | None) -> dict[
         status = "below_stop"
     elif quote.get("high") is not None and quote["high"] >= setup["target"]:
         status = "reached_target"
+    elif setup.get("kind") != "breakout" and price > setup.get("resistance", float("inf")):
+        status = "above_resistance"
     span = setup["target"] - setup["stop"]
     return clean(
         {
             "live": True,
             "price": price,
             "time": quote["time"],
-            "change": _pct(price, setup["close"]),
+            "change": _pct(price, previous_close(setup["close"], setup["date"], quote)),
             "position": (price - setup["stop"]) / span if span > 0 else None,
             "status": status,
         }
