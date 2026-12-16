@@ -217,7 +217,7 @@ const TT = (() => {
       <p class="small muted chart-hint">Move across the chart to read each day. Click a day to measure the move from it, click again to clear. Scroll or pinch to zoom, drag to pan. Dashed lines are support and resistance; arrows are past signals.</p>`;
     const mainEl = root.querySelector("[data-main]"), rsiEl = root.querySelector("[data-rsi]"), legend = root.querySelector("[data-legend]");
     const up = css("--up"), down = css("--down"), accent = css("--accent");
-    const chart = makeChart(mainEl, { rightPriceScale: { borderColor: css("--border"), minimumWidth: axisWidth, scaleMargins: { top: 0.12, bottom: 0.2 } } });
+    const chart = makeChart(mainEl, { timeScale: { borderColor: css("--border"), minBarSpacing: 0.1 }, rightPriceScale: { borderColor: css("--border"), minimumWidth: axisWidth, scaleMargins: { top: 0.12, bottom: 0.2 } } });
 
     const vol = chart.addHistogramSeries({ priceScaleId: "vol", priceFormat: { type: "volume" }, lastValueVisible: false, priceLineVisible: false });
     chart.priceScale("vol").applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
