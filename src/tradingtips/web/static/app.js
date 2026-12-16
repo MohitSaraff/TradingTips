@@ -510,9 +510,13 @@ const TT = (() => {
       const p = s.progress || {};
       items.push(`<a class="tick" href="${stockUrl(s.symbol)}"><i class="k ${s.kind}"></i><b>${esc(s.symbol)}</b> ${fmt.price(p.live ? p.price : s.close)}${p.live ? ` <span class="${tone(p.change)}">${fmt.signed(p.change)}</span>` : ""}</a>`);
     }
-    if (items.length < 3) { el.innerHTML = ""; return; }
+    if (items.length < 2) { el.innerHTML = ""; return; }
     const run = items.join("");
+    const old = el.firstElementChild && el.firstElementChild.getAnimations ? el.firstElementChild.getAnimations()[0] : null;
+    const at = old ? old.currentTime : null;
     el.innerHTML = `<div class="ticker-track" style="--dur:${Math.max(30, items.length * 4)}s">${run}${run.replace(/<a /g, '<a tabindex="-1" aria-hidden="true" ')}</div>`;
+    const anim = at != null && el.firstElementChild.getAnimations ? el.firstElementChild.getAnimations()[0] : null;
+    if (anim) anim.currentTime = at;
   }
 
   /* Fade sections in as they scroll into view. */
