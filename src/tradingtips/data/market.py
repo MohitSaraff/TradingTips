@@ -235,9 +235,12 @@ def drop_unfinished_bar(frame: pd.DataFrame, now: datetime | None = None) -> pd.
 
 
 def daily_from_intraday(frame: pd.DataFrame) -> pd.DataFrame:
-    """Daily OHLCV built from intraday bars (index in IST wall-clock time)."""
+    """Daily OHLCV built only from sessions with a final intraday bar."""
     frame = frame.dropna(subset=["Close"])
-    days = frame.groupby(frame.index.normalize())
+    complete = frame.groupby(frame.index.normalize()).filter(
+        lambda day: day.index[-1].time() >= time(15, 15)
+    )
+    days = complete.groupby(complete.index.normalize())
     return pd.DataFrame(
         {
             "Open": days["Open"].first(),
