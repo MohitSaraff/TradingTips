@@ -1,5 +1,6 @@
 package com.tradingtips.app.ui.screens
 
+import java.text.DecimalFormatSymbols
 import java.util.Locale
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -315,7 +316,10 @@ private fun NumField(label: String, value: String, onChange: (String) -> Unit, m
     val c = TT.colors
     OutlinedTextField(
         value = value,
-        onValueChange = { v -> onChange(v.replace(',', '.').filter { it.isDigit() || it == '.' }) },
+        onValueChange = { v ->
+            val decimalComma = DecimalFormatSymbols.getInstance().decimalSeparator == ','
+            onChange((if (decimalComma) v.replace(',', '.') else v).filter { it.isDigit() || it == '.' })
+        },
         label = { Text(label) },
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
