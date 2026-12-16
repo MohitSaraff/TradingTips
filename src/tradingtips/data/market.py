@@ -234,6 +234,32 @@ def drop_unfinished_bar(frame: pd.DataFrame, now: datetime | None = None) -> pd.
     return frame[frame.index < pd.Timestamp(now.date())]
 
 
+def daily_from_intraday(frame: pd.DataFrame) -> pd.DataFrame:
+    """Daily OHLCV built from intraday bars (index in IST wall-clock time)."""
+    frame = frame.dropna(subset=["Close"])
+    days = frame.groupby(frame.index.normalize())
+    return pd.DataFrame(
+        {
+            "Open": days["Open"].first(),
+            "High": days["High"].max(),
+            "Low": days["Low"].min(),
+            "Close": days["Close"].last(),
+            "Volume": days["Volume"].sum(),
+        },
+        columns=PRICE_COLUMNS,
+    )
+
+
+def fill_missing_sessions(daily: pd.DataFrame, rebuilt: pd.DataFrame) -> pd.DataFrame:
+    """Add sessions missing (or left blank) in Yahoo's daily series, using rebuilt bars."""
+    if daily.empty or rebuilt.empty:
+        return daily
+    extra = rebuilt[(rebuilt.index > daily.index[0]) & ~rebuilt.index.isin(daily.index)]
+    if extra.empty:
+        return daily
+    return pd.concat([daily, extra[daily.columns]]).sort_index()
+
+
 def normalise_fundamentals(info: dict[str, Any]) -> dict[str, Any]:
     """Pick the fields we use out of a yfinance ``info`` dict, dropping missing values."""
     out: dict[str, Any] = {}

@@ -114,3 +114,27 @@ def test_saving_prices_replaces_the_previous_history():
     cache.save_prices("X.NS", make_prices([30.0, 40.0]))
 
     assert list(cache.load_prices("X.NS")["Close"]) == [30.0, 40.0]
+
+
+def test_missing_daily_sessions_are_rebuilt_from_hourly_bars():
+    from tradingtips.data.market import daily_from_intraday, fill_missing_sessions
+
+    hours = pd.to_datetime(["2025-01-31 09:15", "2025-01-31 12:15", "2025-01-31 15:15"])
+    hourly = pd.DataFrame(
+        {
+            "Open": [10.0, 11.0, 12.0],
+            "High": [11.0, 13.0, 12.5],
+            "Low": [9.5, 10.5, 11.5],
+            "Close": [11.0, 12.0, float("nan")],
+            "Volume": [100.0, 200.0, 300.0],
+        },
+        index=hours,
+    )
+    rebuilt = daily_from_intraday(hourly)
+    assert rebuilt.loc["2025-01-31"].tolist() == [10.0, 13.0, 9.5, 12.0, 300.0]
+
+    daily = make_prices([1, 2, 3], end="2025-01-30")
+    filled = fill_missing_sessions(daily, rebuilt)
+    assert filled.index[-1] == pd.Timestamp("2025-01-31") and filled["Close"].iloc[-1] == 12.0
+    assert fill_missing_sessions(filled, rebuilt).equals(filled)
+    assert fill_missing_sessions(daily, rebuilt.iloc[:0]).equals(daily)

@@ -218,3 +218,18 @@ def test_site_password(tmp_path):
     assert client.get("/", headers={"Authorization": "Basic !!"}).status_code == 401
     assert client.get("/", headers={"Authorization": b"Basic \xc3\xa9"}).status_code == 401
     assert client.get("/", auth=("anyone", "pw")).status_code == 200
+
+
+def test_daily_refresh_due_when_the_previous_session_is_missing(tmp_path, monkeypatch):
+    import tradingtips.web.service as service_module
+
+    service = Service(tmp_path / "cache.sqlite")
+    prices = breakout_prices()  # last close Friday 31 Jan 2025
+    service.load({"X.NS": prices}, rising_market(len(prices)))
+    service._jobs["daily"] = service.daily.loaded_at
+    later = service.daily.loaded_at + 2 * 3600
+    monkeypatch.setattr(service_module.clock, "time", lambda: later)
+    monday_morning = datetime(2025, 2, 3, 11, 0, tzinfo=IST)
+    tuesday_morning = datetime(2025, 2, 4, 11, 0, tzinfo=IST)
+    assert not service.daily_due(monday_morning)  # Friday's close is the latest finished one
+    assert service.daily_due(tuesday_morning)  # Monday's close is missing
