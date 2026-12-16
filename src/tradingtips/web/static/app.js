@@ -296,10 +296,17 @@ const TT = (() => {
       rsiLine.setData(rsiData);
       rsiLine.createPriceLine({ price: 70, color: down, lineWidth: 1, lineStyle: 2, title: "70" });
       rsiLine.createPriceLine({ price: 30, color: up, lineWidth: 1, lineStyle: 2, title: "30" });
+      requestAnimationFrame(syncRsi);
+    }
+    function syncRsi() {
+      if (!rsiChart) return;
       const r = chart.timeScale().getVisibleLogicalRange();
       if (r) rsiChart.timeScale().setVisibleLogicalRange(r);
+      const width = chart.priceScale("right").width();
+      if (width && rsiChart.priceScale("right").width() !== width) rsiChart.priceScale("right").applyOptions({ minimumWidth: width });
     }
-    chart.timeScale().subscribeVisibleLogicalRangeChange((r) => { if (r && rsiChart) rsiChart.timeScale().setVisibleLogicalRange(r); });
+    chart.timeScale().subscribeVisibleLogicalRangeChange(syncRsi);
+    chart.timeScale().subscribeSizeChange(syncRsi);
 
     const n2 = (v) => (v == null ? "–" : inr.format(v));
     let shown = c[c.length - 1].time;
