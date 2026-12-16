@@ -119,7 +119,7 @@ class Service:
         scan = find_setups(prices, benchmark, {**self.settings, "top_n": len(prices)})
         market = market_summary(benchmark)
         state = DailyState(
-            date=scan.date or market.get("date") or "",
+            date=market.get("date") or scan.date or "",
             market=market,
             prices=prices,
             benchmark=benchmark,
