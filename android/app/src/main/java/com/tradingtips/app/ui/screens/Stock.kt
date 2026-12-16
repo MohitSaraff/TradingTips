@@ -276,7 +276,7 @@ fun Sizer(entry: Double?, stop: Double?, ratio: Double? = null) {
     var risk by rememberSaveable { mutableStateOf("1") }
     var entryText by rememberSaveable(entry) { mutableStateOf(entry?.let { String.format(Locale.US, "%.2f", it) } ?: "") }
     var stopText by rememberSaveable(stop) { mutableStateOf(stop?.let { String.format(Locale.US, "%.2f", it) } ?: "") }
-    var rr by rememberSaveable(ratio) { mutableStateOf(ratio?.let { String.format(Locale.US, "%.1f", it).removeSuffix(".0") } ?: "3") }
+    var rr by rememberSaveable(ratio) { mutableStateOf(ratio?.toBigDecimal()?.stripTrailingZeros()?.toPlainString() ?: "3") }
     Text(
         "Size every trade so that hitting the stop-loss costs a small, fixed share of your capital, often 1%.",
         style = MaterialTheme.typography.bodySmall,
