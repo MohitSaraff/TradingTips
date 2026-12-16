@@ -182,7 +182,7 @@ private fun StockPage(s: Stock) {
         item {
             SectionHead(if (setup != null) "04" else "03", "Position size")
             Panel(padding = 16.dp) {
-                Sizer(entry = setup?.close ?: snap.close, stop = setup?.stop ?: snap.support)
+                Sizer(entry = setup?.close ?: snap.close, stop = setup?.stop ?: snap.support, ratio = setup?.rewardToRisk)
             }
         }
 
@@ -269,13 +269,13 @@ fun TradeRow(t: Trade, showSymbol: Boolean, onClick: (() -> Unit)? = null) {
 
 /** Same calculator as the website's: shares so that a stop-loss hit costs a fixed share of capital. */
 @Composable
-fun Sizer(entry: Double?, stop: Double?) {
+fun Sizer(entry: Double?, stop: Double?, ratio: Double? = null) {
     val c = TT.colors
     var capital by rememberSaveable { mutableStateOf("100000") }
     var risk by rememberSaveable { mutableStateOf("1") }
     var entryText by rememberSaveable(entry) { mutableStateOf(entry?.let { String.format(Locale.US, "%.2f", it) } ?: "") }
     var stopText by rememberSaveable(stop) { mutableStateOf(stop?.let { String.format(Locale.US, "%.2f", it) } ?: "") }
-    var rr by rememberSaveable { mutableStateOf("3") }
+    var rr by rememberSaveable(ratio) { mutableStateOf(ratio?.let { String.format(Locale.US, "%.1f", it).removeSuffix(".0") } ?: "3") }
     Text(
         "Size every trade so that hitting the stop-loss costs a small, fixed share of your capital, often 1%.",
         style = MaterialTheme.typography.bodySmall,
