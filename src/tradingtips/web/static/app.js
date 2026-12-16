@@ -125,10 +125,10 @@ const TT = (() => {
   }
 
   function themeOptions() {
-    const border = css("--border"), label = css("--accent");
+    const border = css("--border"), label = css("--ink");
     return {
-      layout: { background: { color: "transparent" }, textColor: css("--text-muted"), fontFamily: css("--font") },
-      grid: { vertLines: { color: border + "70" }, horzLines: { color: border + "70" } },
+      layout: { background: { color: "transparent" }, textColor: css("--text-muted"), fontFamily: css("--mono"), fontSize: 11 },
+      grid: { vertLines: { visible: false }, horzLines: { color: border + "90", style: 1 } },
       rightPriceScale: { borderColor: border },
       timeScale: { borderColor: border },
       crosshair: { vertLine: { labelBackgroundColor: label }, horzLine: { labelBackgroundColor: label } },
@@ -216,7 +216,7 @@ const TT = (() => {
       </div>
       <p class="small muted chart-hint">Move across the chart to read each day. Click a day to measure the move from it, click again to clear. Scroll or pinch to zoom, drag to pan. Dashed lines are support and resistance; arrows are past signals.</p>`;
     const mainEl = root.querySelector("[data-main]"), rsiEl = root.querySelector("[data-rsi]"), legend = root.querySelector("[data-legend]");
-    const up = css("--up"), down = css("--down"), accent = css("--accent");
+    const up = css("--up"), down = css("--down"), accent = css("--chart");
     const chart = makeChart(mainEl, { timeScale: { borderColor: css("--border"), minBarSpacing: 0.1 }, rightPriceScale: { borderColor: css("--border"), minimumWidth: axisWidth, scaleMargins: { top: 0.12, bottom: 0.2 } } });
 
     const vol = chart.addHistogramSeries({ priceScaleId: "vol", priceFormat: { type: "volume" }, lastValueVisible: false, priceLineVisible: false });
@@ -292,7 +292,7 @@ const TT = (() => {
         rightPriceScale: { borderColor: css("--border"), minimumWidth: axisWidth, scaleMargins: { top: 0.12, bottom: 0.08 } },
         localization: { priceFormatter: (p) => p.toFixed(0) },
       });
-      rsiLine = rsiChart.addLineSeries({ color: "#a855f7", lineWidth: 1.5, priceLineVisible: false });
+      rsiLine = rsiChart.addLineSeries({ color: css("--violet"), lineWidth: 1.5, priceLineVisible: false });
       rsiLine.setData(rsiData);
       rsiLine.createPriceLine({ price: 70, color: down, lineWidth: 1, lineStyle: 2, title: "70" });
       rsiLine.createPriceLine({ price: 30, color: up, lineWidth: 1, lineStyle: 2, title: "30" });
@@ -488,6 +488,48 @@ const TT = (() => {
     calc();
   }
 
+  /* Scrolling strip of delayed prices: the Nifty 50 and today's setups. */
+  function ticker(d) {
+    const el = document.getElementById("ticker");
+    if (!el || !d || !d.scan) return;
+    const m = d.market, st = d.status || {};
+    const live = st.live_session && st.live_session > (st.daily_date || "");
+    const items = [`<span class="tick tick-label">${live ? `Delayed · ${esc(st.live_time)} IST` : `Close · ${fmt.dateShort(st.daily_date)}`}</span>`];
+    if (m && m.available) {
+      const v = m.live ? m.live.price : m.close, ch = m.live ? m.live.change : m.change;
+      items.push(`<span class="tick"><b>NIFTY 50</b> ${fmt.num(v, 2)} <span class="${tone(ch)}">${fmt.signed(ch, 2)}</span></span>`);
+    }
+    for (const s of d.scan.setups.slice(0, 30)) {
+      const p = s.progress || {};
+      items.push(`<a class="tick" href="${stockUrl(s.symbol)}"><i class="k ${s.kind}"></i><b>${esc(s.symbol)}</b> ${fmt.price(p.live ? p.price : s.close)}${p.live ? ` <span class="${tone(p.change)}">${fmt.signed(p.change)}</span>` : ""}</a>`);
+    }
+    if (items.length < 3) { el.innerHTML = ""; return; }
+    const run = items.join("");
+    el.innerHTML = `<div class="ticker-track" style="--dur:${Math.max(30, items.length * 4)}s">${run}${run.replace(/<a /g, '<a tabindex="-1" aria-hidden="true" ')}</div>`;
+  }
+
+  /* Fade sections in as they scroll into view. */
+  const revealer = "IntersectionObserver" in window ? new IntersectionObserver((entries) => {
+    for (const e of entries) if (e.isIntersecting) { e.target.classList.add("in"); revealer.unobserve(e.target); }
+  }, { rootMargin: "0px 0px -6% 0px" }) : null;
+  function reveal(root = document) {
+    root.querySelectorAll(".reveal:not(.in)").forEach((el, i) => {
+      if (!revealer) return el.classList.add("in");
+      el.style.transitionDelay = Math.min(i, 6) * 70 + "ms";
+      revealer.observe(el);
+    });
+  }
+  document.querySelectorAll("main > *").forEach((el) => el.classList.add("reveal"));
+  reveal();
+
+  document.addEventListener("pointermove", (e) => {
+    const c = e.target.closest && e.target.closest(".spot");
+    if (!c) return;
+    const r = c.getBoundingClientRect();
+    c.style.setProperty("--mx", e.clientX - r.left + "px");
+    c.style.setProperty("--my", e.clientY - r.top + "px");
+  }, { passive: true });
+
   // theme, search, menu, back to top
   const themeBtn = document.getElementById("theme");
   const themeIcon = () => { themeBtn.textContent = darkNow() ? "☀" : "☾"; themeBtn.title = darkNow() ? "Light mode" : "Dark mode"; };
@@ -514,12 +556,19 @@ const TT = (() => {
   const menu = document.getElementById("menu");
   menu.addEventListener("click", () => {
     const nav = document.getElementById("nav");
-    nav.classList.toggle("open");
-    menu.setAttribute("aria-expanded", nav.classList.contains("open"));
+    const open = nav.classList.toggle("open");
+    menu.setAttribute("aria-expanded", open);
+    menu.textContent = open ? "✕" : "☰";
+    document.body.style.overflow = open ? "hidden" : "";
   });
+  if (document.body.dataset.page !== "dashboard") {
+    const tick = () => getJSON("/api/overview").then(ticker).catch(() => {});
+    tick();
+    setInterval(tick, 60000);
+  }
   if (!["dashboard", "breakouts", "screener", "stock", "track", "long_term"].includes(document.body.dataset.page)) {
     getJSON("/api/health").then(updateStatus).catch(() => {});
   }
 
-  return { fmt, tone, esc, stockUrl, yahooUrl, tag, labels, getJSON, load, updateStatus, table, makeChart, priceLine, css, downloadCSV, sizer, stockChart, sparkChart, flash, timeKey, rsiSeries };
+  return { ticker, reveal, fmt, tone, esc, stockUrl, yahooUrl, tag, labels, getJSON, load, updateStatus, table, makeChart, priceLine, css, downloadCSV, sizer, stockChart, sparkChart, flash, timeKey, rsiSeries };
 })();

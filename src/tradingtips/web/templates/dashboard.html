@@ -1,22 +1,23 @@
 {% extends "base.html" %}
 {% block content %}
-<div class="page-head">
+<section class="hero">
   <div>
-    <h1>Swing setups</h1>
-    <p class="muted">Stocks in the Nifty 50 and Nifty Midcap 150 that match fixed breakout, near-breakout or pullback rules at the latest close.</p>
+    <div class="eyebrow">Swing setups · <span id="hero-date">NSE</span></div>
+    <h1>Read the market<br><em>by the rules.</em></h1>
   </div>
-</div>
+  <p class="lead">Stocks in the <strong>Nifty 50</strong> and <strong>Nifty Midcap 150</strong> that match fixed breakout, near-breakout or pullback rules at the latest close. Every level is shown, every past signal is replayed.</p>
+</section>
 <div id="band" class="band"><div class="stat"><div class="label">Loading</div><div class="value">…</div></div></div>
 <div id="market-note"></div>
-<div class="panel-head"><h2>Top setups</h2><a href="/screener?setup=any" class="small">All setups in the screener →</a></div>
+<div class="section-head"><h2>Top <em class="serif" style="font-style:italic">setups</em></h2><a href="/screener?setup=any">All setups ↗</a></div>
 <div id="cards" class="cards"><div class="skeleton">Loading market data…</div></div>
-<div class="grid cols-2" style="margin-top:18px">
+<div class="grid cols-2" style="margin-top:22px">
   <section class="panel">
-    <div class="panel-head"><h2>Crossing resistance today</h2><a href="/breakouts" class="small">Breaking out →</a></div>
+    <div class="panel-head"><h2>Crossing resistance today</h2><a href="/breakouts">Breaking out ↗</a></div>
     <div id="live"></div>
   </section>
   <section class="panel">
-    <div class="panel-head"><h2>How these rules did</h2><a href="/track-record" class="small">Track record →</a></div>
+    <div class="panel-head"><h2>How these rules did</h2><a href="/track-record">Track record ↗</a></div>
     <div id="replay"></div>
   </section>
 </div>
@@ -31,10 +32,10 @@ function band(d) {
   const niftyValue = live ? live.price : m.close;
   const niftyChange = live ? live.change : m.change;
   document.getElementById("band").innerHTML = `
-    <div class="stat"><div class="label">Nifty 50${live ? ` · ${live.time} IST` : ""}</div>
+    <div class="stat ink"><div class="label">Nifty 50${live ? ` · ${live.time} IST` : ""}</div>
       <div class="value">${m.available ? fmt.num(niftyValue, 2) : "–"}</div>
       <div class="sub ${tone(niftyChange)}">${fmt.signed(niftyChange, 2)} ${live ? "today" : "on " + fmt.dateShort(m.date)}</div></div>
-    <div class="stat"><div class="label">Market filter</div>
+    <div class="stat ${m.up ? "lime" : ""}"><div class="label">Market filter</div>
       <div class="value ${m.up ? "up" : "down"}">${m.up ? "On" : "Off"}</div>
       <div class="sub">Nifty ${m.up ? "above" : "below"} its 50-day average (${fmt.num(m.sma50, 0)})</div></div>
     <div class="stat"><div class="label">Setups found</div>
@@ -43,6 +44,7 @@ function band(d) {
     <div class="stat"><div class="label">Stocks scanned</div>
       <div class="value">${s.stocks}</div>
       <div class="sub">Close of ${fmt.date(s.date)}</div></div>`;
+  document.getElementById("hero-date").textContent = fmt.date(s.date);
   document.getElementById("market-note").innerHTML = m.up ? "" :
     `<div class="note"><strong>The market filter is off.</strong> The Nifty 50 closed below its 50-day average, so the rules show no setups. In past replays, breakouts taken in this state lost money on average.</div>`;
 }
@@ -68,10 +70,10 @@ function price(s, p) {
 
 function card(s) {
   const p = s.progress || {};
-  return `<article class="panel setup-card" data-setup="${esc(s.symbol)}">
+  return `<article class="panel setup-card spot reveal" data-setup="${esc(s.symbol)}">
     <div class="setup-top">
-      <div><a class="sym" href="${stockUrl(s.symbol)}">${esc(s.symbol)}</a> ${tag(s.kind)} <span data-part="status">${status(p)}</span>
-        <div class="small muted">${esc(s.reason)}</div></div>
+      <div><span class="rank">No. ${String(s.rank).padStart(2, "0")}</span><a class="sym" href="${stockUrl(s.symbol)}">${esc(s.symbol)}</a> ${tag(s.kind)} <span data-part="status">${status(p)}</span>
+        <div class="reason">${esc(s.reason)}</div></div>
       <div class="price-big" data-part="price">${price(s, p)}</div>
     </div>
     <div class="levels">
@@ -82,8 +84,8 @@ function card(s) {
     </div>
     <div data-part="range">${range(s, p)}</div>
     <div class="mini-chart" data-chart="${esc(s.symbol)}" title="Open the full chart"></div>
-    <div class="small muted">Risk ${fmt.pct(s.risk_pct)} · reward ${fmt.pct(s.reward_pct)} · volume ${fmt.x(s.volume_ratio)} usual · max ${s.max_hold_days} trading days ·
-      <a href="${yahooUrl(s.symbol)}" target="_blank" rel="noopener">Yahoo chart</a></div>
+    <div class="card-foot"><span>Risk ${fmt.pct(s.risk_pct)} · reward ${fmt.pct(s.reward_pct)} · vol ${fmt.x(s.volume_ratio)} · ≤${s.max_hold_days} days</span>
+      <a href="${yahooUrl(s.symbol)}" target="_blank" rel="noopener">Yahoo ↗</a></div>
     ${s.news && s.news.length ? `<ul class="news">${s.news.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>` : ""}
   </article>`;
 }
@@ -145,6 +147,8 @@ function render(d) {
   const cards = document.getElementById("cards");
   cards.innerHTML = top.length ? top.map(card).join("") :
     `<div class="empty" style="grid-column:1/-1">${d.market.up ? "No stock matched the setup rules at the latest close." : "No setups while the market filter is off."}</div>`;
+  TT.reveal(cards);
+  TT.ticker(d);
   cards.querySelectorAll("[data-chart]").forEach((el) => miniChart(el, top.find((s) => s.symbol === el.dataset.chart)));
   liveList(d.breakouts, d.status);
   replay(d.replay);
@@ -156,6 +160,7 @@ function refresh(d) {
   TT.updateStatus(d.status);
   if (d.scan.date !== shownDate) { shownDate = d.scan.date; render(d); return; }
   band(d);
+  TT.ticker(d);
   liveList(d.breakouts, d.status);
   for (const s of d.scan.setups.filter((x) => x.top)) {
     const el = document.querySelector(`[data-setup="${CSS.escape(s.symbol)}"]`);
